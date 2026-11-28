@@ -3,6 +3,123 @@
 All notable changes to this project will be documented in this file.
 
 
+## v2.0.0-rc.9
+
+This release adds `darkroom assistant`, a chat page that brings Claude to DarkRoom through your own Claude Code, and
+extends `darkroom mcp`: an assistant now says why it creates a Job or Session, follows a Job until it ends, remembers a
+default output location and can show which of your earlier Jobs a Job's inputs came from.
+
+`darkroom assistant` (new) serves the Assistant page on a loopback address (`--listen 127.0.0.1:8765 --server URL`):
+Claude through your own, unmodified Claude Code, installed and signed in by you with your own Claude subscription.
+darkroom never handles that sign-in, never opens anything under `~/.claude` and never talks to Anthropic itself; what
+you type and what the tools return go to Anthropic under your subscription, and the page says so before the first
+message. The assistant has its own DarkRoom sign-in, made from the page (an assistant's sign-in, as
+`darkroom login --agent`, with Sign out), kept with its saved conversations in `~/.darkroom/assistant` (or
+`$DARKROOM_ASSISTANT_DIR`). Run it only on your own single-user computer or in a DarkRoom Session, never on a machine
+other people use at the same time.
+
+The page has a sidebar with Recents, conversations you can rename, and a model per conversation (`opus` by default,
+`sonnet` or `haiku`) that can be changed between replies; it works in light and dark and on phones. A reply keeps
+running when the page is closed or reloaded, and the page picks it up again; Stop ends it. Claude's Markdown (lists,
+tables, code) is shown formatted but never as HTML, links open only after a confirmation, and the only images shown
+are Job outputs (`get_output_image`). A conversation idle for 15 minutes continues where it left off at the next
+message.
+
+Two modes, chosen in Settings for new conversations; each conversation keeps the mode it started in. **DarkRoom only**
+(the default): Claude has DarkRoom's tools and nothing else (no shell, files or web, none of your own Claude Code
+settings or MCP servers), and a conversation is stopped if Claude Code offers any other tool. **Full Claude Code**
+(opt-in, explained before you switch): your own Claude Code as in a terminal of your Session, started in your home
+directory with its built-in tools and your own settings, skills, plugins and MCP servers, plus DarkRoom's tools.
+Anything Claude Code would ask you about in a terminal is asked in the page. Your own Claude Code settings decide what runs without asking, and they
+can also let DarkRoom's actions run without a card. The page sets no permission mode of its
+own: without a `defaultMode` in your Claude Code settings it asks more often than a terminal does; a mode such as
+`auto` is explained in the conversation. A conversation's **Details** list the tools, MCP servers, skills, plugins and
+permission mode it started with. A Full Claude Code conversation can be switched to DarkRoom only from its next
+message; nothing switches a conversation the other way. A reply is stopped after 20 tool calls or 10 minutes in
+DarkRoom only, and after 100 tool calls or 30 minutes in Full Claude Code (time spent waiting for you does not count).
+
+**Ask before acting** (Settings): tools that only read always run directly; `risky` (the default) asks before a custom
+Job, cancelling a Job and starting or stopping a Session; `always` asks before every action; `never` asks for nothing
+(DarkRoom's own rules and limits for assistants still apply). Asking shows a card in the conversation: the action, the
+purpose Claude gave, what will run (a command as readable code, a script with its lines and indentation kept, a
+Workflow's parameters as a table), DarkRoom's preview for a Job or Workflow run, and the exact call, collapsed. Run or
+Don't run answers that one call once; there is no "always allow". No answer within 10 minutes, Stop, or no page open
+means it is not run. A waiting card survives a reload. Invisible or direction-changing characters in a value are shown
+as markers such as `⟨U+202E⟩`, here and wherever the page shows what ran.
+
+**How this was made**: each output image has a **⋯** menu with "How this was made" and "Open Job N in DarkRoom". The
+first shows, in a dialog labelled as data, what DarkRoom says of the image's Job: a summary (state, when it finished,
+Environment and resources, a link to its page), what ran (the command and arguments, or the Workflow and its
+parameters, as written), its inputs and output location, **Inputs from** (which of your earlier Jobs have each input
+in their output directories, three levels deep; based on where inputs are stored, not on what made a file), and more
+details (times, purpose, the Job it reran, the conversation's other Jobs). It is read by the page's server, not by
+Claude, and saved with the conversation. Each conversation has its own `client_ref`, so DarkRoom groups all the Jobs
+it creates, across restarts.
+
+**Export as…** (each conversation's menu): Markdown + JSON (one `.zip`) or a self-contained HTML page (no script,
+images embedded), with or without tool details, and a warning to check it before sharing it. Exports include "How this
+was made"; they never include settings, sign-ins, tokens or Claude Code's session id, and the assistant's own
+directory is replaced by a placeholder.
+
+**Settings** has four sections: General (the model for new chats, Mode, Ask before acting), Accounts (Claude Code and
+the DarkRoom sign-in), Conversations (Delete all) and About (this darkroom's version, Claude Code's version and
+DarkRoom's address, with Copy for a support request). When DarkRoom announces a newer client, the page shows a banner
+you can dismiss for that version; below DarkRoom's minimum version it shows an error and sends no message. Nothing is
+downloaded or updated.
+
+`darkroom mcp` (26 tools; 14 with `--read-only`):
+
+- Why a Job or Session was made: `run_workflow`, `submit_job`, `rerun_job` and `start_session` require a `purpose`
+  (at most 1000 characters; one or two sentences in the assistant's own words, never your message copied, and nothing
+  confidential: your DarkRoom's staff can read it). A missing or malformed one is refused before anything is sent.
+  The previews take it optionally. Each `darkroom mcp` process sends one random `client_ref` with every Job, Session
+  and preview it makes; `list_jobs` takes `same_conversation: true` to list only those Jobs. A program that starts
+  `darkroom mcp` for its own conversations may give the conversation's `client_ref` in `DARKROOM_MCP_CLIENT_REF`
+  (exactly `mcp-` and 24 base64url characters, else it refuses to start); `same_conversation` is then offered with
+  `--read-only` too. `get_job`, `list_jobs` and `list_sessions` return `purpose` and `client_ref`, labelled as data.
+  When DarkRoom refuses a repeated request as `idempotency.key_reused`, the tool now says the Job or Session may exist
+  and to check before submitting again.
+- Following a Job without keeping you waiting: `run_workflow`, `submit_job` and `rerun_job` also return
+  `follow_command`, a `darkroom job wait` line the assistant runs in the background (Claude Code tells it when it ends),
+  with `follow_argv` and `follow_env` for clients without a POSIX shell. A new read tool, `wait_for_job(number,
+  max_seconds)`, waits for at most 300 seconds for clients that can't run commands in the background. The assistant is
+  told never to ask you when to check again and never to poll `get_job` in a loop.
+- A default output location for custom Jobs: the new `set_default_output_location` saves the location you chose (only
+  one with a `compute_path`, read-write and available) for that DarkRoom in `mcp-preferences.json` in the configuration
+  directory; `preview_job` and `submit_job` use it when no `output_location` is given, and otherwise ask the assistant
+  to ask you. An explicit output location without a `compute_path` gives a warning. `list_storage_locations` returns
+  `default_output_location` and, when DarkRoom gives it, each location's `job_outputs_viewable`. Not served with
+  `--read-only`.
+- A new read tool, `get_job_lineage(number, depth)`: which of your own earlier Jobs have a Job's declared inputs in
+  their output directories (depth 1 to 5, default 3), with a note that an edge says where an input is stored, not
+  what made it. Also served with `--read-only`.
+- `submit_job` and `preview_job` say that a script may be given as one argument (for example `/bin/bash -c` and the
+  script), up to 64 KiB in all.
+- The instructions tell the assistant to use these tools, rather than generic file, shell, object-storage or cluster
+  tools from other servers, for anything on DarkRoom; to pass another Job's outputs to a custom Job as declared
+  `inputs`, not as paths in its arguments, so that DarkRoom can show where results came from; and to add packages to a
+  Python environment it made with `mkenv --install`, never `pip install` into it directly.
+
+`darkroom job submit`: `--purpose TEXT` (optional) sends a purpose, checked as above (exit status 2, also with
+`--dry-run`); `--dry-run` and `darkroom job get` show it. `darkroom job rerun` keeps the original Job's purpose.
+`--shell` takes a line of up to 65536 characters (was 4096), and the whole command, for `--shell` and for `-- …`, may
+be at most 64 KiB in UTF-8; both are checked before anything is sent.
+
+Notes for operators:
+
+- `darkroom assistant` needs Claude Code 2.1.248 or later. It looks for `claude` at `--claude`, then
+  `$HOME/bin/claude`, then `$HOME/.local/bin/claude` (where Claude Code's own installer puts it), then
+  `/soft/local/bin/claude`, never on `PATH`.
+- In a DarkRoom Session it is reached through the lab's proxy (`…/proxy/8765/`) with `--base-path` and
+  `--public-origin`; `--server` defaults to `$DARKROOM_URL`.
+- It removes `JUPYTERHUB_API_TOKEN`, `JPY_API_TOKEN` and `JUPYTER_TOKEN` from its own environment and its children's,
+  in both modes. Claude Code also runs without any `ANTHROPIC_*`, `CLAUDE_CODE_USE_*` or other provider or endpoint
+  variable (`CLAUDE_CODE_OAUTH_TOKEN` is kept), and a conversation is stopped if Claude Code reports an API key.
+- `get_job_lineage` and "Inputs from" need a DarkRoom that serves a Job's lineage (`GET /jobs/{number}/lineage`); with
+  an older one the tool returns DarkRoom's error and the dialog says the inputs couldn't be loaded. `purpose` and
+  `client_ref` need a DarkRoom that records them, and `--shell` lines over 4096 characters a DarkRoom that accepts
+  them.
+
 ## v2.0.0-rc.8
 
 `darkroom mcp`: a new read tool, `get_output_image(number, output, page)`, shows the assistant one image of a Job
