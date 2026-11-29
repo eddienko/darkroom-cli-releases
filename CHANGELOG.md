@@ -3,6 +3,89 @@
 All notable changes to this project will be documented in this file.
 
 
+## v2.0.0
+
+darkroom 2.0.0 is the first stable release of darkroom 2.x, the command-line client for DarkRoom API v2. It is built
+on the release candidates, whose notes in the changelog describe everything it does. Since v2.0.0-rc.9, Claude can
+draw figures and diagrams in the Assistant, conversations can be kept in Workspaces, a conversation can be switched up
+to Full Claude Code, a reply can do more before it stops, and `darkroom mcp` can show which of your later Jobs had
+a declared input in a Job's output directory.
+
+**The Assistant (`darkroom assistant`)**
+
+- **Figures.** A fenced block that Claude marks `figure-svg` or `figure-html` is drawn in the reply, where Claude
+  placed it, as a static figure: nothing in it runs and nothing is loaded from elsewhere. The assistant first
+  rebuilds it from a list of allowed elements (no scripts, event handlers, forms, frames, embedded objects or external
+  addresses; at most 512 KB) and shows it in a sealed frame. Links work only to DarkRoom's web app and open in a new
+  tab. Each figure has Zoom, Move (drag, pinch, Ctrl or ⌘ with the wheel, or the arrow keys), Full screen and View
+  source (with Copy; hidden characters are marked). A plain `svg` or `html` block stays code. In Full Claude Code, a
+  `figure-file` block naming one `.svg`, `.png` or `.jpeg` file in the conversation's folder or your home shows that
+  file (never a hidden file or folder, never the assistant's own directory); it is read once and saved with the
+  reply. Markdown and JSON exports keep each figure's source; the HTML export draws them.
+- **DarkRoom's skills.** darkroom now ships two Claude Code skills: `darkroom-figures` (how to draw clear figures) and
+  `darkroom-diagrams` (diagrams of Workflows, pipelines and chains of Jobs, drawn only from what DarkRoom's tools
+  returned). In DarkRoom only, Claude can use these two skills and no others; your own skills are still not loaded. In
+  Full Claude Code they are written to `~/.claude/skills/darkroom-figures/` and `~/.claude/skills/darkroom-diagrams/`,
+  so your own `claude` in a terminal has them too. This is the only place under `~/.claude` that darkroom writes to;
+  nothing else there is read or touched. Only folders that carry DarkRoom's marker file (`.darkroom-assistant`) are
+  written or replaced: a `darkroom-*` folder of your own, without it, is left alone and named in the conversation's
+  Details, and no symbolic link is followed. A marked `darkroom-*` folder is darkroom's own: changes you make there,
+  and files you add, are replaced or removed at the next Full Claude Code start. To keep a folder as your own, remove
+  its marker file. The DarkRoom tools the assistant starts also tell Claude how to write figures.
+- **The first-use notices are shown again**, once: the general notice, which gains a line about figures, and Full
+  Claude Code's notice, which now says that DarkRoom's skills are written to `~/.claude/skills`. Nothing is written
+  there before you accept it.
+- **Switching a conversation up to Full Claude Code.** A DarkRoom-only conversation can now be switched to Full
+  Claude Code from its menu (in Recents and next to its title). A confirmation first says what Full Claude Code gives
+  Claude, and that everything already in the conversation, including what DarkRoom's tools returned, will be read by
+  Claude with your shell, files and the web available. The switch applies from the next message (a reply being
+  written finishes first): the same Claude Code session continues, with Full Claude Code's checks and limits, and the
+  conversation and its exports show the change. A conversation is switched up only through that confirmation: the
+  mode setting, a restart or anything else never does it.
+- **Workspaces.** A Workspace is a named place for related conversations, with an existing folder of yours, its
+  `CLAUDE.md` as instructions for Claude, up to 10 storage locations as references, and the mode and model of its new
+  conversations (at most 50 Workspaces).
+  - The folder must be inside your home, not hidden, not the home itself or the assistant's own directory, owned by
+    you and not writable by your group or others (nor may any folder between your home and it be); links are
+    resolved first. It is checked again before every message, and a conversation never falls back to another
+    directory.
+  - In Full Claude Code, Claude Code runs in the folder, after you acknowledge this once per Workspace (Cancel
+    changes nothing). In DarkRoom only, Claude Code keeps running in the assistant's own directory, and the
+    assistant reads the folder's `CLAUDE.md` itself (not a link, at most 16 KB, `@imports` not expanded; the
+    folder's `.claude/` and `.mcp.json` are never read).
+  - The instructions and references reach Claude, with a notice in the conversation, whenever they changed since
+    Claude last received them. Your message is saved and exported as you wrote it, and exports name the Workspace,
+    not its folder.
+  - In the page: Recents grouped by Workspace (by name, each collapsible, with its own New conversation and Edit; No
+    workspace last); a New Workspace dialog in which the folder is checked as you type, its `CLAUDE.md` is shown
+    read-only and references are chosen from your storage locations; Delete Workspace (its conversations move to No
+    workspace and the folder is never touched); and **Move to…** in each conversation's menu (not while a reply is
+    being written; mode, history and session are kept). Details show the Workspace and the directory Claude Code
+    runs in, and the switch-up confirmation names the folder. A message refused because of the Workspace stays in the
+    box, and a refused folder offers Move to No workspace.
+  - In both modes, a conversation is stopped if Claude Code reports that it runs in a directory other than the one
+    it was started in.
+- **Replies can do more, and Continue.** A DarkRoom-only reply is now stopped after 50 tool calls (was 20); Full
+  Claude Code stays at 100, and the time limits are unchanged. A reply stopped by its number of tool calls ends with
+  a **Continue** button that sends "Continue" as an ordinary message (with the same checks, cards and limits). It is
+  offered only on the latest such stop while it is the conversation's last item and no reply is being written, also
+  after a reload; a stop by time, by Stop or by an error has none. Exports say "Send another message to continue."
+  instead.
+- **Sonnet by default.** A new conversation uses Sonnet (was Opus) until you choose another model in Settings; a
+  model you already chose is kept.
+- A conversation's menu in Recents now opens inside the list, below the conversation, so that it covers no other
+  button (larger targets on phones).
+
+**`darkroom mcp`**
+
+- `get_job_lineage` takes `direction`: `up` (the default, as before), `down` (which of your later Jobs had a declared
+  input in this Job's output directory) or `both`. Each Job in the answer says which side it is on, and `truncated_up`
+  and `truncated_down` say on which side more may not be shown. Like upstream links, a downstream link says where an
+  input is stored, not proof that a later Job used what this one wrote. Any other value is refused before anything is
+  sent. `down` and `both` need a DarkRoom that supports a lineage `direction`; an older one answers upstream only, and
+  the tool then says that later Jobs are not shown. The Assistant's "How this was made" still shows upstream only.
+
+
 ## v2.0.0-rc.9
 
 This release adds `darkroom assistant`, a chat page that brings Claude to DarkRoom through your own Claude Code, and
