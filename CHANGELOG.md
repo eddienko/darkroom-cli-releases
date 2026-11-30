@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.0.1
+
+- `darkroom assistant`: the page has the Assistant's mark, a white sparkle on a rounded indigo-to-teal tile, before
+  "DarkRoom Assistant" at the top of the sidebar, and the same drawing (a bolder 16 px version) as the browser tab's
+  icon. Both are served by the assistant itself (`darkroom-assistant.svg` and `darkroom-assistant-16.svg`, under the
+  page's own path, also behind a Session's proxy path), with the same headers as the page's other files; nothing is
+  loaded from elsewhere.
+- `darkroom assistant`: the first-use notice ("Before you start") no longer says "It never copies or deletes files"
+  when the conversation would be in Full Claude Code, where that isn't true: there it says "In DarkRoom only, it never
+  copies or deletes files." In DarkRoom only the notice is unchanged, and it is not shown again to anyone who has
+  accepted it.
+- `darkroom assistant`: a reply stopped by its time limit says the limit in plain words ("This reply took longer than
+  10 minutes", or 30 minutes in Full Claude Code), not as "10m0s".
+- `darkroom assistant`: below DarkRoom's minimum version, the error now says what to do once you have a newer
+  darkroom: stop the assistant's Session in DarkRoom, then start the assistant again in a new Session (the running
+  assistant keeps its version; nothing in the page restarts it). It used to say "restart the assistant"; so did the
+  error shown when Claude Code doesn't offer all of DarkRoom's tools, which now says the same.
+- `darkroom assistant`: the Delete and Delete all dialogs, and `docs/commands.md`, say that Claude Code keeps its own
+  copy of each conversation under `~/.claude/projects/`, which Delete doesn't remove (darkroom never touches it), and
+  that you can delete it there yourself.
+- `darkroom mcp`: when DarkRoom refuses a reused `idempotency_key` for a tool that creates something, the message no
+  longer ends "Nothing was created.": it says DarkRoom refused this call, that an earlier call with the key may have
+  created something, and to check `list_jobs` or `list_sessions` first.
+- `darkroom login` (and `--force`) saves the new sign-in under the same lock as a token refresh, so a refresh running at
+  that moment in another darkroom process (a long-running `darkroom mcp`, say) can no longer overwrite or remove it.
+  The sign-in it replaces is ended with its latest refresh token. If the new sign-in can't be saved, it is ended at
+  once, so that none is left live in DarkRoom.
+
 
 ## v2.0.0
 

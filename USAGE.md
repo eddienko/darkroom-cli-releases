@@ -1048,7 +1048,10 @@ Its directory is `$DARKROOM_ASSISTANT_DIR`, default `~/.darkroom/assistant` (070
 (the assistant's DarkRoom sign-in, 0600 files), `work/` (Claude Code's empty working
 directory), `run/` (per-conversation `mcp.json` and confirmation sockets), `conversations/`
 (the saved conversations: one 0600 JSON file each, at most 200 conversations of 4 MB; Delete
-and Delete all in the page), `workspaces.json` (the Workspaces, 0600; **Workspaces**, below). It removes `JUPYTERHUB_API_TOKEN`, `JPY_API_TOKEN` (the same Hub token under its deprecated
+and Delete all in the page; Claude Code keeps its own copy of each conversation, the one
+`--resume` continues, under `~/.claude/projects/`, which Delete and Delete all do not remove
+and darkroom never touches: their dialogs say so, and to remove it you delete it there
+yourself), `workspaces.json` (the Workspaces, 0600; **Workspaces**, below). It removes `JUPYTERHUB_API_TOKEN`, `JPY_API_TOKEN` (the same Hub token under its deprecated
 name) and `JUPYTER_TOKEN` from its
 own environment and its children's.
 
@@ -1317,7 +1320,10 @@ least as long, with nothing after it). It is shown where Claude placed it:
     its marker file. The full mode's first-use notice says so (its second version, shown again
     once to whoever accepted the first; nothing is written there before it is accepted, as no
     Full Claude Code message is sent before then). The general first-use notice gained a line
-    about figures (its third version, also shown again once).
+    about figures (its third version, also shown again once). Its "It never copies or deletes
+    files" is true of DarkRoom only: shown for Full Claude Code (the mode a new message would
+    start in, or in Settings → About the mode for new chats) it reads "In DarkRoom only, it
+    never copies or deletes files." (the same version: it is not shown again).
 - **Instructions.** Claude's `darkroom mcp` (started by the assistant with
   `DARKROOM_MCP_FIGURES=1`) adds one paragraph to its instructions: the figure blocks, their
   limits, DarkRoom's web address for links (a Job's page is `ORIGIN/compute/jobs/NUMBER`), to draw
@@ -1487,6 +1493,9 @@ assistant's directory, and a later announced version shows the banner again; Set
 shows the notice while it holds (the banner's **See About** opens it). **Below the minimum:** a plain error in the page and
 in Settings → About, and no message can be sent (`POST api/messages` answers 409): the
 assistant's `darkroom mcp` would refuse to run, as every API command does below the minimum.
+A running assistant keeps its version (a Session's launch route reuses the one that answers,
+and nothing in the page restarts it), so the error says to get a newer darkroom, then stop the
+assistant's Session in DarkRoom and start the assistant again in a new Session.
 With `DARKROOM_SKIP_VERSION_CHECK=1` in the assistant's environment the error is shown but
 messages are sent (`darkroom mcp` then runs, as the update check allows). With
 `DARKROOM_NO_UPDATE_CHECK=1` no newer version is shown (About says notices are off); the
