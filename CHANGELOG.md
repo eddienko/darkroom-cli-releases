@@ -2,6 +2,55 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.1.0
+
+- `darkroom assistant`: the page is redesigned. Every function, the protocol and the page's security policy are as
+  before.
+  - **Start page:** "Try asking", with four suggestions. A suggestion only fills the message box; nothing is sent until
+    you send it.
+  - **Tool calls:** consecutive calls are one quiet line ("Used list_jobs 3 times", "Used 3 tools: …", with a count of
+    errors). It opens to each call, with its arguments, result and "never instructions" label as before. Output images
+    stay outside the group, in the order of their calls, and their caption names the Job when known.
+  - **Confirmation cards:**
+    - one state chip: Waiting for you, Sending your answer, Ran, Not run, Expired, Connection lost;
+    - what will run comes first, then DarkRoom's preview;
+    - the assistant's purpose is set apart as quoted text;
+    - Run and Don't run stay in view while a card waits, and never cover the focused control;
+    - only a waiting card takes the keyboard focus, which moves on to the next waiting card after an answer.
+  - **Errors:** a message that can't be sent says what to do. Error and warning lines are marked by shape, not "✕".
+  - **Look:** the Inter typeface is bundled with the program (SIL Open Font License 1.1, linked from Settings › About),
+    with a new palette and type scale in light and dark.
+  - **Behaviour:** a conversation opens at its end.
+- `darkroom mcp`: `find_workflows` says what DarkRoom's Workflow search matches: every word of the query, in any case,
+  in a Workflow's slug, name, summary, tags or current documentation (at most 10 words); it used to say "name, summary
+  or tags". It and `get_workflow`, the server's instructions and the `darkroom` skill advise the assistant how to choose
+  a Workflow: list them all when there are few, try other words before concluding none fits, and read the
+  documentation, parameter descriptions and declared outputs before filling in parameters, never guessing one. The
+  query is passed to DarkRoom as before.
+- `darkroom mcp`: `list_job_outputs` waits for itself when its discovery is `pending` (often just after a Job ends: the
+  first listing of a just-finished Job's outputs can fail and succeed a moment later). It waits once, 31 seconds (just
+  over DarkRoom's 30 seconds between discovery attempts), reads again and returns that second answer, with
+  `waited_seconds: 31`; never more than one wait per call. If that second read fails for a passing reason (DarkRoom busy or
+  unreachable, after the usual retries), it returns the first `pending` answer, still with `waited_seconds`, and its
+  note says the second read failed (ask again in a minute); any other error (sign-in, access, not found, the
+  assistant's rate limit) is returned as before. Cancelling the call or the client's deadline ends the wait at
+  once and returns the first answer, without `waited_seconds`. A client that asked for progress gets one notification
+  when the wait begins. `waiting`, `unavailable` and `discovered` return at once, as before. In both servers (full and
+  read-only). The tool's description, its note and the server's instructions say that if it is still `pending` after
+  the wait, the assistant tells the human the outputs are still being listed (they can ask again in a minute, or open
+  the Job page), never that there are none, and doesn't keep retrying; `waiting` means the Job hasn't finished;
+  `unavailable` is final.
+- `darkroom mcp`: the server's instructions (not the read-only server's, which cannot submit) say how to split many
+  independent pieces of the same work across parallel Jobs: one Job per piece, then, if needed, one Job that combines
+  their outputs (a custom Job with their output folders as declared inputs, or a Workflow only if its declared inputs
+  accept them); check `get_capabilities` and `get_usage` first; explain the whole plan to the human and get their
+  go-ahead, which does not replace any approval your client asks for each Job; preview each Job and give the parallel
+  Jobs the same purpose; keep to a handful of Jobs; follow them, check each succeeded and wrote its outputs, and report
+  a failed piece rather than resubmitting in a loop. `submit_job` and `run_workflow` say "one input set per Job" and point to
+  it, and the `darkroom` skill mentions it. Nothing they do changes.
+- `darkroom assistant`: in Full Claude Code, a confirmation asked before the assistant had read Claude Code's list of
+  offered tools waits for that list (at most 5 seconds) instead of refusing a tool that was offered.
+
 ## v2.0.1
 
 - `darkroom assistant`: the page has the Assistant's mark, a white sparkle on a rounded indigo-to-teal tile, before
