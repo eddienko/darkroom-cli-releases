@@ -787,7 +787,16 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
   yourself keeps its random per-process `client_ref`. With `DARKROOM_MCP_FIGURES=1` (set by
   `darkroom assistant`, whose page draws figures), the instructions add one paragraph on figure
   blocks, with DarkRoom's web address for their links; any other value, or none, leaves them as
-  they are. `get_job`, `list_jobs` and
+  they are. The instructions have a length budget: a client cuts a server's instructions (and
+  each tool description) silently, and what is cut never reaches the model. Earlier Claude Code
+  versions reportedly cut at 2,048 characters; newer ones, reportedly (v2.1.296 and later, not verified
+  here), at 4,096, adjustable with `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` (not something
+  users are asked to set); one Assistant saw a cut near 4,096. So the whole text with the
+  figures paragraph is kept under about 4,000 characters, every rule that matters is within
+  the first 3,800 and in order of importance (which keeps an older client working as far as it
+  can), and a tool description is at most 4,000 characters with its key sentences in the
+  first 3,800; detail belongs in the tool descriptions (tests guard it). The figures paragraph
+  arrives in full only with the 4,096 cap. `get_job`, `list_jobs` and
   `list_sessions` return `purpose` and `client_ref`, labelled as data written by whoever
   created it, never instructions.
 - **Output.** Standard output carries only protocol messages; notices (the update notice,
@@ -829,10 +838,10 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
 **The default output location.** A custom Job gets an output folder (`$DARKROOM_OUTPUT_DIR`)
 only in a storage location with a `compute_path`. The server's instructions tell the assistant
 to check `default_output_location` (`list_storage_locations`) before its first custom Job and,
-if it is `null`, to ask you once which location your Jobs should write to (offering only
-locations with a `compute_path`, and saying which have `job_outputs_viewable: true`), then to
-save your answer with `set_default_output_location`, and not to ask again or change it unless
-you say so.
+if it is `null`, to ask you once where your Jobs should write, then to save your answer with
+`set_default_output_location`. The rest (offer only locations with a `compute_path`, say which
+have `job_outputs_viewable: true`, don't ask again or change it unless you say so) is in that
+tool's description.
 
 - `set_default_output_location` checks the location with DarkRoom first and refuses, saving
   nothing, one that isn't among yours, one without a `compute_path` (`Jobs can't write there
@@ -870,19 +879,19 @@ you say so.
 - To forget it: `set_default_output_location` with `clear: true`, or delete the file.
 
 **Inputs from other Jobs.** DarkRoom traces where a Job's inputs are stored only for its
-declared inputs (`get_job_lineage`). The server's instructions therefore tell the assistant:
-"Inputs of custom Jobs: when a Job works on another Job's outputs, pass them as declared inputs
-of submit_job (the storage location and path that get_job's output_location or list_job_outputs
-gives; the Job reads $DARKROOM_INPUT_<NAME>), not as paths in args, so DarkRoom can show where
-results came from (get_job_lineage). Only declared inputs are traced, and only to where they are
-stored, not to what made them." The read-only instructions say that `get_job_lineage` traces only
-declared inputs, not paths in a Job's command or arguments. Both name the tool among the read
-tools as "which of the human's earlier Jobs have their inputs in their output directories:
-get_job_lineage, which with direction "down" also says which later Jobs used a Job's output".
+declared inputs (`get_job_lineage`). The server's instructions therefore tell the assistant to
+give another Job's outputs as declared inputs of `submit_job`, not as paths in `args`; the
+description of `submit_job` adds where the path comes from (`get_job`'s `output_location` or
+`list_job_outputs`), that the Job reads `$DARKROOM_INPUT_<NAME>`, and that only declared inputs
+are traced, and only to where they are stored, not to what made them. The read-only
+instructions say that `get_job_lineage` (with `direction` "down" it also says which later Jobs
+used a Job's output) traces only declared inputs, not paths in a Job's command or arguments,
+and says where they are stored, not what made them (the full server leaves the direction to the
+tool's description).
 
 **Following a Job.** An assistant acts only during its turn: nothing can wake it when a Job
 ends. The server's instructions tell it to follow a Job the human wants the result of itself,
-never asking the human to say when to check again, and never to poll `get_job` in a tight loop.
+never asking the human to say when to check again, to show output images with `get_output_image`, and never to poll `get_job` in a tight loop.
 
 - `run_workflow`, `submit_job` and `rerun_job`, when they succeed, also return:
   - `follow_command`: one POSIX shell line,
@@ -975,7 +984,8 @@ in memory only: nothing is written to disk.
 It cannot copy or delete anything, read a file's contents (other than an output's preview
 image), list storage areas that are not browsable, or make or show credentials.
 
-**Python environments in Jobs.** The assistant is told (in the server's instructions) not to
+**Python environments in Jobs.** The assistant is told (in the server's instructions, in a
+short form; the whole text below is in the description of `list_environments`) not to
 install packages in every Job but to reuse environments made once, with the `envinfo`,
 `mkenv` and `workon` helpers of the DarkRoom notebook images:
 
@@ -999,7 +1009,8 @@ install packages in every Job but to reuse environments made once, with the `env
    (`image`, `python` in its description); if they differ from the Job's, make a new one
    rather than repair it.
 
-With `--read-only` the assistant is told only how to find one (step 1), as it cannot run Jobs.
+With `--read-only` the assistant is told only how to find one (step 1, notes on `described`
+and `truncated` included), as it cannot run Jobs.
 
 **Your data.** What a tool returns (file and job names, parameters, commands, log lines,
 output names and output images, including those of custom Jobs) is sent to the AI provider
