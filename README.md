@@ -95,6 +95,12 @@ Everything else is in [USAGE.md](USAGE.md).
 
 ## Updates
 
+To update: repeat the [Install](#install) steps over your copy, then restart `darkroom assistant`
+(Ctrl-C in the terminal that runs it, then start it again), if you use it. The assistant downloads
+nothing and never updates itself. In a DarkRoom Session, ask your administrators for a newer
+darkroom, or put the Linux file in `~/bin` as your own copy; an assistant already running keeps its
+version until its Session is stopped.
+
 `darkroom` tells you, at most once a day and only in a terminal, when DarkRoom announces a
 newer version (download it from this repository and verify it against `checksums.txt`); it
 stops with a message if your version is older than your DarkRoom supports, and never updates

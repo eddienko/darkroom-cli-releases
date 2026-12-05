@@ -2,6 +2,140 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.2.0
+
+This release makes the DarkRoom Assistant safer and easier to start: a setup guide, chats that start locked and are
+unlocked one at a time, Workspace folders that unlocked chats are confined to, a redesigned page and support for your
+own computer (`--context local`). To use it, update Claude Code to 2.1.314 or later and accept the terms and Claude
+Code's notice again. The mode setting and `--mode` are gone. `darkroom mcp` now looks for a published Workflow before
+it builds a custom Job.
+
+**Upgrading from 2.1.1**
+
+- **Claude Code 2.1.314 or later is required** (2.1.1 required 2.1.248), for every chat, also in a DarkRoom Session. An
+  older one, or one whose version can't be told, is not started and nothing is sent to it. Update with
+  `claude update`.
+- **Everyone is asked to accept again.** A setup guide opens, for existing users too: accept the terms and Claude
+  Code's notice on what is sent to Anthropic before sending anything. The notice of full access is asked once more
+  before the next unlock or message in an unlocked chat.
+- **Every chat starts locked (DarkRoom only).** A chat can be unlocked (full access) with the padlock, after a
+  confirmation, for that chat only and **for good**: switching back down is gone (start a new chat). The mode setting
+  in Settings, a Workspace's mode and **`--mode` are removed**: `--mode darkroom` is ignored with a deprecation line,
+  `--mode full` stops the start. If Full was your default, new chats now start locked. Chats already in Full stay
+  unlocked; locked ones, also those switched down before, can be unlocked.
+- **Unlocked chats in a Workspace are confined to its folder** by default, in existing Workspaces too, and load only
+  DarkRoom's MCP servers (not yours or the folder's). See **Workspaces** below.
+- **Workspace references are removed.** Saved ones are ignored and dropped the next time Workspaces are saved. Put the
+  same in a message or in the folder's `CLAUDE.md`.
+- **Ask before acting:** **Before risky actions** is now **Auto** and **Always** is now **Ask**; what each asks about is
+  unchanged.
+- **Links in replies open at once** in a new tab, with no confirmation; the address is the tooltip. Only http and https
+  addresses are links.
+- **`session cp -r` downloads no longer follow links to folders** (see **`darkroom session cp`** below).
+- If you go back to 2.1.1 with the same assistant directory, it shows its own first-use notice again, does not know
+  the models Fable and **Default**, and drops a chat's own **Ask before acting** choice when it saves the chat.
+
+**The Assistant: setup and Settings**
+
+- **Setup guide**: Welcome, Terms, Claude Code, Sign in to DarkRoom, Safety (including **Ask before acting**) and
+  Ready. No step can be skipped, and a first setup can't be closed before it is completed; a reload or restart resumes
+  it. **Settings → General → Set up again** reopens it.
+- **Use Claude, or don't.** Without Claude the Assistant runs no `claude` at all: saved chats can be read, exported and
+  deleted, and nothing can be sent.
+- **Claude Code's state is checked without a model call** (`claude --version` and `claude auth status`). Where it is
+  not found, too old or not signed in, the page says so with **Fix in setup**, which gives the instructions and
+  **Check again**.
+- **Settings** are tidier: **Accounts** shows Claude Code and the DarkRoom sign-in in two boxes, and **About** shows
+  Claude Code's version without waiting for a first reply.
+- **Update notices are short**: the version available, yours, and **How to update ↗**, a link to the releases page's
+  install instructions. The Assistant downloads nothing and never updates itself.
+
+**The Assistant: chats and replies**
+
+- **Unlocking** is confirmed in a short dialog that says what unlocked Claude gets and can read, with details under
+  **More**. A permission hook of your own that answers "allow" can still run things without waiting for a card.
+- **A new row under the message box**: the model, **Ask before acting** and the padlock, each saying what its choices
+  mean. A chat can have its own **Ask before acting** choice, or follow Settings (**Ask before acting for new chats**).
+  In an unlocked chat it covers DarkRoom's own actions; commands and file changes follow your Claude Code settings.
+- **Models** are named as your Claude Code lists them (built in until it has: Opus 5.5, Fable 5.2, Sonnet 5.5 and
+  Haiku 5.5). Fable is new, and **Default** follows the Workspace's model, else the Settings default.
+- **Continue after a time limit too**: a reply stopped for taking too long (locked 10 minutes, unlocked 30) now has the
+  **Continue** button that a reply stopped by its tool calls had. Jobs already submitted keep running.
+- **Network access from commands is asked on a card.** Where Claude Code's sandbox is on (a confined Workspace on your
+  own computer, or your own settings), a command connecting to a new host used to wait for ever. The card names the
+  host, with **Allow** and **Don't allow**; nothing is saved.
+- Quieter progress: continuing a chat in a new process is one line ("Continued."), and a running tool is named once.
+
+**Workspaces**
+
+- **Confine to this folder** (on by default; turn it off in Edit Workspace, with a confirmation). In an unlocked chat
+  the folder stays writable, but Claude's file tools can't change its Claude Code settings or `.mcp.json`. **On your
+  own computer** Claude Code's sandbox limits both file tools and shell commands; **in a DarkRoom Session only the file
+  tools are confined, not shell commands.** It is not a complete wall: hooks and plugins run outside it, your settings
+  can add exceptions, web search and web fetch are not stopped, and commands can still read some places outside your
+  home folder. On your own computer `git fetch` and `push` may fail, and on Linux and WSL2 it needs bubblewrap and
+  socat; where it can't be enforced the chat does not start. Details are in the command reference.
+- **Locked chats can read a folder you trust.** The Assistant asks before the first message that would give access.
+  Claude can then list, search and read the folder's files, hidden ones such as `.env` included; nothing can be written
+  or run. **Stop trusting files** in the Workspace dialog withdraws it.
+- **Browse…** chooses a new Workspace's folder from the folders in your home; the path can still be typed.
+
+**The Assistant: the page**
+
+- **A new look** and a new logo. **Settings → General → Window style** chooses **Full width** (the default) or
+  **Card**. Settings, cards, the sidebar and the message box are redrawn, states are no longer marked by a coloured bar
+  on an edge, and fewer focus rings appear after a click.
+- An image opened at full size fills the window, with **Fit** and **Actual size**.
+- A figure that names Claude Code's saved copy of a Job's output image now says that the image is shown above, instead
+  of warning about a hidden folder. Nothing at that path is read.
+- Fixed: `darkroom assistant --help` gives the tool-call limit of a locked reply as 50 (it said 20).
+- Fixed: stopping the Assistant also ends the short-lived programs it started for itself.
+
+**The Assistant on your own computer (`--context local`)**
+
+`--context session|local` (or `DARKROOM_ASSISTANT_CONTEXT`) says where the Assistant runs; the default, `session`, is
+for a DarkRoom Session. `local` is supported on macOS, in your default browser; Linux has not been tried, and the
+Assistant does not run on Windows.
+
+- `darkroom assistant --context local --open` is enough to start: `--listen` may be left out (`127.0.0.1:8765`, or a
+  free port), and `--open` opens your browser (macOS and Linux).
+- A released `darkroom` has the standard DarkRoom address built in, used when `--server`, `DARKROOM_URL` or a saved
+  address gives none. Another address can be given in the setup guide, which is saved on this computer. Each chat
+  belongs to the DarkRoom it was made at: at another one it can be read and exported but not continued.
+- Only one Assistant at a time uses a data directory; a second `--open` opens the page of the one already running.
+- `claude` is also looked for in `~/.npm-global/bin`, `/opt/homebrew/bin` (macOS), `/usr/local/bin` and
+  `~/.claude/local`, never on `PATH`. Where it is not found or not signed in, the setup guide gives the command to copy
+  (macOS and Linux); the Assistant installs and runs neither.
+- Full access has a stronger notice there: it can read anything you can, SSH keys and saved passwords included.
+
+**`darkroom mcp` (and so the Assistant)**
+
+- **A published Workflow is looked for before a custom Job.** The assistant is told to search with `find_workflows`
+  first and prefer a Workflow that fits; if it may not run that one, to say so and offer you the options. `preview_job`
+  may add up to three such Workflows in a new `workflow_hint` field (one extra read-only request; if it fails or is
+  slow, the preview is as before).
+- An empty optional id (`""`, which a model sends for "the default") is treated as left out instead of refused, for
+  optional arguments such as `size_id`, `environment_id`, `output_location` and `idempotency_key`. Required ids stay
+  strict.
+- The assistant is told to check existing Jobs after a cut-off reply before submitting again, and how to make a
+  GPU-capable Python environment (`mkenv --gpu cu126|cu118`).
+
+**`darkroom session cp`**
+
+- **`-r` downloads no longer follow links to folders** inside the downloaded folder, so downloading a folder that
+  holds a link such as `~/Data` (to `/data`) does not copy everything behind it. Such a link is left out without being
+  listed as skipped. Name the link, or a path through it, to download what it leads to. Links to files are still copied
+  with the file's contents.
+
+**For developers**
+
+- `darkroom assistant --context local` has two options for a program that starts it, off unless given:
+  `--exit-with-stdin` (stop when standard input ends) and `--events-fd N` (macOS and Linux; the state as JSON lines to
+  an inherited pipe).
+- The Assistant page's own API changed with the above (the lock, the setup guide, Workspaces); in particular
+  `POST api/settings` refuses `mode`, and the Workspace API no longer has `references` or
+  `GET api/workspaces/locations`.
+
 ## v2.1.1
 
 - `darkroom mcp`: the server's instructions are shorter, and every rule that matters comes first. A client cuts what a

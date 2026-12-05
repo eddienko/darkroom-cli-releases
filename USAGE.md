@@ -379,6 +379,12 @@ in a dot or a space (also `COM0`, `LPT0`, the superscript forms `COM¹`-`COM³`/
 directory itself as its first level (as JupyterLab's own "download as archive" does); if it does not,
 its entries are extracted under `DEST` as they are.
 
+**Links in the Session.** Links to folders inside a downloaded folder are not followed (the request asks for
+`followSymlinks=false`): such a folder is left out, and is not listed as skipped. To download what it leads to, name
+the link itself, or a path through it, as the source (for example `ses_1a2b3c:Data/space/x`, where `Data` is a link
+in your home to `/data`). A link to a **file** is different: the file's contents are still copied, as a normal file. A
+link inside the folder whose target does not exist makes the Session refuse the whole archive.
+
 | Flag | |
 |---|---|
 | `-r`, `--recursive` | Copy directories. |
@@ -409,7 +415,8 @@ written when a transfer was reached, also when some items failed (exit status 1)
 command line, the token or the Session was refused before that.
 
 **Limits.** Only what the file browser root contains is reachable; hidden files are skipped (the
-Session refuses them); modes, owners and times are not preserved; symbolic links are not followed;
+Session refuses them); modes, owners and times are not preserved; symbolic links are not followed on
+upload, and on download as described under **Links in the Session** above;
 transfers are one file at a time, and an interrupted upload cannot be resumed (it is deleted and
 started again); speed is whatever the connection gives (about 1.8 MB/s was measured on one link).
 
@@ -795,7 +802,9 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
   figures paragraph is kept under about 4,000 characters, every rule that matters is within
   the first 3,800 and in order of importance (which keeps an older client working as far as it
   can), and a tool description is at most 4,000 characters with its key sentences in the
-  first 3,800; detail belongs in the tool descriptions (tests guard it). The figures paragraph
+  first 3,800; detail belongs in the tool descriptions (tests guard it). The instructions (not the
+  `--read-only` ones) also say to check existing Jobs after a cut-off reply before submitting
+  again. The figures paragraph
   arrives in full only with the 4,096 cap. `get_job`, `list_jobs` and
   `list_sessions` return `purpose` and `client_ref`, labelled as data written by whoever
   created it, never instructions.
@@ -826,7 +835,7 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
 | `list_environments` | `usable_for` (`job`, default, or `session`), `app_id` | the Environments you may use: id, name, version, status, `default_for` (description at most 1 KB) |
 | `list_apps` | none | the interactive Apps you may start: id, name, availability, the Environments and Sizes each allows, its defaults |
 | `preview_workflow_run` | as `run_workflow`, without `idempotency_key`; `purpose` optional | what the run would be (`POST /jobs/preview`): name, resources, Environment, parameters, inputs (with where they appear in the Job), mounts, output location, `purpose` (as DarkRoom would keep it), `warnings` (one says when the hourly limit is used up); nothing is created or counted. Read-only |
-| `preview_job` | as `submit_job`, without `idempotency_key`; `purpose` optional | what the custom Job would be (`POST /jobs/preview`): name, resources, Environment or image, command, inputs (with where they appear in the Job), mounts, output location (`output_location_source: "saved default"` when the default was used), `purpose` (as DarkRoom would keep it), `warnings` (also the no-folder warning, below); refused as `submit_job` would be (for example without `agent_actions`); nothing is created or counted. Read-only |
+| `preview_job` | as `submit_job`, without `idempotency_key`; `purpose` optional | what the custom Job would be (`POST /jobs/preview`): name, resources, Environment or image, command, inputs (with where they appear in the Job), mounts, output location (`output_location_source: "saved default"` when the default was used), `purpose` (as DarkRoom would keep it), `warnings` (also the no-folder warning, below), and `workflow_hint` when published Workflows may do what the Job does (below); refused as `submit_job` would be (for example without `agent_actions`); nothing is created or counted. Read-only |
 | `run_workflow` | `slug`, `version`, `name`, `parameters` (an object), `inputs` (`[{name, location, path}` or `{name, uri}]`, at most 20), `output_location` (a location id), `size_id` or `resources` (`{cpu, memory_bytes, gpu}`), `purpose` (required), `idempotency_key` | the new Job (number, state, workflow, resources, inputs, output location), `idempotency_key`, and `follow_command`, `follow_argv`, `follow_env` (see **Following a Job** below) |
 | `submit_job` | `command` (1-16 strings), `args` (0-256; a script may be the one item of `args` after `["/bin/bash", "-c"]`, up to 64 KiB in total, which DarkRoom checks), `environment_id` or `image`, `name`, `inputs`, `output_location` (default: the saved default output location, below), `size_id` or `resources`, `purpose` (required), `idempotency_key` | the new custom Job, `idempotency_key` and the follow command, as `run_workflow` (`output_location_source: "saved default"` when the default was used; the no-folder warning, below, in its `note`). The command runs as given, with no shell |
 | `rerun_job` | `number`, `purpose` (required: a short reason for the rerun), `idempotency_key` | the new Job (`rerun_of` set), `idempotency_key` and the follow command, as `run_workflow` |
@@ -957,6 +966,10 @@ pointers into the request), `current_version`, `outcome_unknown`, `idempotency_k
 rules bind the assistant's sign-in, not the program: an assistant with a shell can use a person's
 sign-in on the same computer. They guard against accidents and injected instructions.
 
+**Empty optional ids.** An optional id or key (`size_id`, `environment_id`, `output_location`,
+`idempotency_key`, the catalogue's `app_id`, `set_default_output_location`'s `location`) and the
+`state` filter of `list_jobs` and `list_sessions` may be sent as `""`: it means left out.
+
 **Images.** `get_output_image` reads the Output first and refuses, without fetching anything,
 an Output with no preview (`not a viewable image: use list_job_outputs`) or a page out of
 range; then it fetches the page from DarkRoom (at most 25 MiB, DarkRoom's own preview limit),
@@ -984,6 +997,26 @@ in memory only: nothing is written to disk.
 It cannot copy or delete anything, read a file's contents (other than an output's preview
 image), list storage areas that are not browsable, or make or show credentials.
 
+**Workflows before custom Jobs.** The instructions (next to "Choosing a Workflow") and the first line
+of the `submit_job` description tell the assistant to search for a published Workflow that does the task
+(`find_workflows`) before it builds a custom Job, and to prefer it when it fits; if one fits but is not
+`agent_runnable` it says so and offers the human the options rather than substituting a custom Job; a step no
+Workflow covers is run as a Job, then the Workflow. The `--read-only` instructions do not carry this rule (they
+have no Job tool; they keep how to choose a Workflow). To make it dependable, `preview_job` (custom Jobs only, never
+`preview_workflow_run`) adds a `workflow_hint` after a successful preview: it fetches the published Workflows once
+(`GET /workflows`, the listing `find_workflows` makes with no query; at most the first 200 are read, and the hint
+says so when the list was longer), ranks them here by the words they share with the Job's purpose, command and
+arguments (lower-cased words of three letters or more, without common words, lightly stemmed so "converts" and
+"convert" meet; a word in a Workflow's slug, name or tags counts 2, one only in its summary 1; at least 3 is
+needed, so an unrelated Job gets no hint), and names at most three, best first, as "Published Workflows that may
+fit this Job: SLUG (NAME); ...". One that is not `agent_runnable` is marked "not agent_runnable: tell the human
+instead" (and one whose `agent_runnable` DarkRoom does not state is marked as unknown); the line then says to
+use `run_workflow` instead of a custom Job only when a runnable one is named. The hint is for the assistant, in
+its own field and not in `warnings`, which the Assistant's approval card shows to the human, so the card does
+not show it. The request runs only after the preview has succeeded, is limited to about three seconds, and any
+error or timeout leaves the preview exactly as it would have been, with no word of it; no model is called and
+DarkRoom's API is unchanged.
+
 **Python environments in Jobs.** The assistant is told (in the server's instructions, in a
 short form; the whole text below is in the description of `list_environments`) not to
 install packages in every Job but to reuse environments made once, with the `envinfo`,
@@ -1004,6 +1037,8 @@ install packages in every Job but to reuse environments made once, with the `env
    in `/data/space/envs` only when the human asks for it:
    `mkenv --dir /data/space/envs --install "..." NAME`, named `<package>-<version>-r<N>` like
    the others.
+   For a **GPU** environment add `--gpu cu126` (or `cu118`): it installs the matching PyTorch
+   (only PyTorch; several GB, and it needs outbound network).
 4. **Never install into, change or remove an environment someone else made** (`mkenv` refuses
    to reuse or clear one). An environment is tied to the notebook image it was made with
    (`image`, `python` in its description); if they differ from the Job's, make a new one
@@ -1020,26 +1055,32 @@ project's rules about which data may be sent to them is your responsibility.
 Exit status: 0 when the assistant closes the connection (or on Ctrl-C), 1 a failure (not
 signed in, not an agent sign-in, the sign-in ended, a protocol failure).
 
-## darkroom assistant --listen ADDR --server URL [flags]
+## darkroom assistant --listen ADDR [--server URL] [flags]
 
 **Where to run it: only on the user's own single-user computer, or in a DarkRoom Session.**
 Never on a machine where other people are logged in at the same time: they could reach its
 local port and use the assistant's DarkRoom sign-in and the user's conversations (the page's
-checks stop other web sites, not other local users).
+checks stop other web sites, not other local users). Anything running as you (in a DarkRoom
+Session also Jobs that mount your home) can read the assistant's DarkRoom sign-in and your Claude
+sign-in.
 
 Serves the Assistant page: Claude, through **the user's own Claude Code** (the official,
 unmodified `claude`, installed and signed in by the user with their own Claude subscription:
-`claude`, then `/login`, in a terminal), with DarkRoom's tools and nothing else (in DarkRoom only, the default; Full Claude Code adds the user's own Claude Code tools and settings: **Modes**, below).
+`claude`, then `/login`, in a terminal), with DarkRoom's tools and nothing else (in DarkRoom only, the default; an unlocked conversation adds the user's own Claude Code tools and settings: **Modes**, below).
 darkroom never handles the Claude sign-in and never talks to Anthropic itself. Under
-`~/.claude` it reads and writes only its own skill folders, `~/.claude/skills/darkroom-*/`, in Full
-Claude Code (after checking that `~/.claude` and `~/.claude/skills` are not links; **Figures and
+`~/.claude` it reads and writes only its own skill folders, `~/.claude/skills/darkroom-*/`, in
+unlocked conversations (after checking that `~/.claude` and `~/.claude/skills` are not links; **Figures and
 DarkRoom's skills**, below); nothing else there is read or written.
 
 Flags:
 
-- `--listen ADDR` (required): a loopback IP address and port, e.g. `127.0.0.1:8765`; anything
-  else (`0.0.0.0`, another address, a host name) is a usage error (exit status 2).
-- `--server URL` (or `$DARKROOM_URL`, required): the DarkRoom the assistant signs in to.
+- `--listen ADDR` (required in `--context session`): a loopback IP address and port, e.g. `127.0.0.1:8765`; anything
+  else (`0.0.0.0`, another address, a host name) is a usage error (exit status 2). In `--context local` it may be left
+  out: the page is served on `127.0.0.1:8765`, or, if that can't be had (the port is taken), on a free port of
+  `127.0.0.1`; the address served on is the one printed, opened by `--open` and recorded in the lock file. An address
+  you give is used as given: if it can't be had, exit status 1, with no fallback.
+- `--server URL` (or `$DARKROOM_URL`; required except in `--context local`, below): the DarkRoom the assistant signs in
+  to.
 - `--base-path PATH` (default `/`): the prefix the page is reached under behind a proxy
   (`/user/NAME/…/proxy/8765/`); the page is served there and at `/`.
 - `--public-origin ORIGIN`: the origin the page is reached from through a proxy
@@ -1048,12 +1089,146 @@ Flags:
   scheme's default port (`:443`, `:80`) and without a trailing slash; https only (http only
   for a loopback host); anything after the origin (a path, a query, user information) is a
   usage error.
-- `--mode darkroom|full`: the mode of new conversations while none is saved in the page
-  (**Modes**, below); anything else is a usage error.
+- `--exit-with-stdin` and `--events-fd N`: for a program that starts the Assistant; **For a program that starts the
+  Assistant**, below.
+- `--mode`: **removed** (every conversation starts locked; **Modes**, below). Up to 2.1.1 it gave the mode of new
+  conversations while none was saved. Now `--mode darkroom` is accepted and ignored, with a line on standard error
+  that says it is deprecated; `--mode full` is a usage error ("--mode full was removed: unlock a conversation in the
+  page."), as is any other value. The flag is no longer listed in the help.
+- `--context session|local` (default `session`): where the Assistant runs: a DarkRoom Session, or your own computer.
+  The same as the environment variable `DARKROOM_ASSISTANT_CONTEXT`; the flag wins over the variable, and an empty
+  variable is ignored. Any other value, in the flag (also an empty one) or in the variable, is a usage error (exit
+  status 2). It is never inferred (not from the Hub's variables, `--public-origin`, the browser or the operating
+  system), it is for this launch only, and `GET api/state` reports it as `context`. The page and the server's messages that speak of the Session's terminal, files, folders or lifetime
+  speak of this computer instead; `--listen` may be left out, `--open` may be given, the data directory is locked,
+  Claude Code is looked for in more places, the DarkRoom address may be given in the page, an unlocked conversation has a stronger notice,
+  and the page says how to get a newer `darkroom` and which Claude Code versions are supported (all below). `local` is for
+  your own computer, in your own browser (supported on macOS; Linux not yet tried); no desktop app is released yet (the
+  sources hold a Mac app, `desktop/macos`, an internal test build), no build is signed or notarised, and Windows is not
+  supported. Nothing else differs:
+  the command lines and environments and the modes are the same (DarkRoom only is the default), and what is given to
+  the model does not depend on it. What this section says of "this Session" describes `session`.
+- `--open` (only with `--context local`; off unless given; no environment variable): once the page is served, open
+  the default browser at it. With any other context it is a usage error (exit status 2), as it is on a system other
+  than macOS and Linux (Windows comes with the CLI's port). The opener is the operating system's, at a fixed path and
+  never looked for on `PATH`: `/usr/bin/open` on macOS; `/usr/bin/xdg-open`, else `/bin/xdg-open`, on Linux. It is
+  run without a shell, with one argument, the page's address on the loopback address listened on and under
+  `--base-path` (`http://127.0.0.1:8765/`): no token or other secret is in it (the page gets its token when it is
+  loaded, as when the address is typed). It gets your own environment (without the Jupyter tokens), and runs in a
+  process group of its own: stopping the Assistant does not end it or the browser it started. If it is missing or
+  fails, the address is printed and the Assistant goes on serving.
 - `--claude PATH`: the `claude` program (absolute). Default `$HOME/bin/claude`, then
   `$HOME/.local/bin/claude` (where Claude Code's own installer puts it), then
-  `/soft/local/bin/claude`; only explicit paths, never a search of `PATH`; an executable
+  `/soft/local/bin/claude` (`--context local`: more places, below); only explicit paths, never a search of `PATH`; an executable
   regular file (a symbolic link to one is accepted). Not found: the page says where to put it.
+
+**The DarkRoom address on your own computer (`--context local`).** The address is `--server`, else `$DARKROOM_URL`,
+else the one saved in the page (`darkroom-address`, 0600, in the assistant's directory), else the standard address
+built into a released `darkroom` and the Mac app. The standard address is not written to `darkroom-address`; the setup
+guide shows it as the standard one, and it is changed like a saved one. Only the Assistant uses it (its sign-in and its
+`darkroom mcp` included); `darkroom login` and the other commands do not. With it, the Assistant asks that DarkRoom for
+`GET /api/v2/config`, without any credential, when it starts (the version check), before anything is done in the page.
+A build from the sources has no standard address unless it is given one:
+`go build -ldflags "-X 'darkroom/cmd.DefaultServer=https://darkroom.example.org'"` (for the Mac app,
+`DEFAULT_SERVER=https://darkroom.example.org desktop/macos/build-app.sh`; empty builds in none). One that breaks the
+rule of `--server` is ignored. A saved file that can't be used is not replaced by it. With none, the Assistant still
+starts; the page asks for the address, and until it has one it sends nothing to any DarkRoom (a stored sign-in
+included) and takes no message or sign-in. An address typed in the page must pass the rule of `--server` (https;
+http only for `localhost`, `127.0.0.1` and `[::1]`; no user name), be plain ASCII without `?` or `#`, and answer
+`GET /api/v2/config` as a DarkRoom of API v2, asked without any credential. It is read only from that field: never from
+the page's URL, a conversation or a model. The first address is saved and used at once (the page reloads). A saved
+file that can't be read or holds no good address is not used; the page says why and asks again. One given by the flag
+or the variable can't be changed in the page, which has no address block for it: the setup guide's DarkRoom step names
+it once, in the sign-in's own text (signed in, signed out or waiting), and when a sign-in fails there it also says where
+the address is from. Settings, Accounts has no address of its own: under its DarkRoom sign-in it names the DarkRoom in
+use.
+
+Changing a saved address (the setup guide's DarkRoom step: Settings, General, **Set up again**) needs a
+confirmation naming both addresses. It is refused while any reply is being written. The Assistant cancels a sign-in waiting for approval, signs out of the old DarkRoom exactly as Sign
+out does (the sign-in is ended at the address it was made at and removed here; if the old DarkRoom can't be reached,
+the page says to revoke it there), saves the new
+address, and then takes no message or sign-in until it is stopped and started again. Conversations, Workspaces and
+settings are kept. `--context session` takes `--server` or `$DARKROOM_URL` as before, and never reads or writes the
+saved address.
+
+**Each conversation belongs to one DarkRoom (`--context local`).** A conversation records the address it was made at
+(`darkroom` in its file; compared as written, without surrounding spaces or slashes at its end). At another address,
+after a change in the page or a different `--server` or `$DARKROOM_URL`, its Job numbers and storage locations would
+mean other things, so it can be read, exported, renamed, deleted and moved between Workspaces, but not continued: the
+page says "This conversation belongs to OLD. The Assistant now uses NEW, so you can read and export it, but not
+continue it. Start a New chat.", with the message box disabled. The server refuses a message in it, an unlock
+request, an answer to a confirmation card and a new "How this was made" (409, `darkroom_other`): nothing of it is sent to
+Claude Code, and the DarkRoom in use is not asked about its Jobs. Summaries saved in it are still shown, and its links,
+also in exports, go to its own DarkRoom. At its own address again, it can be continued.
+
+A conversation saved without the record (by an earlier version) gets it when it is next used in `local` (a message, an
+unlock, a "How this was made" that is saved), with the address then in use; one that has never been through a change
+of address is therefore allowed. Before the page changes the address, every conversation without a record gets the old
+one; if any conversation file can't be read or written, the address is not changed (the message names the file). The
+record does not count towards a conversation's size limit. `--context session` neither makes nor looks at it; earlier
+versions of `darkroom` read a file that has it, and leave it out if they save that conversation again.
+
+If the saved DarkRoom requires a newer `darkroom`, the Assistant refuses to start, as any command does; give another
+address with `--server`, or remove `darkroom-address`.
+
+**Full access on your own computer (`--context local`).** Every conversation starts DarkRoom only. The full access
+notice (its card, and a Workspace's acknowledgement dialog) shows also: "Full access on this computer can read anything
+you can, including your SSH keys, passwords saved in files and other sign-ins." followed by what Claude Code really
+shows first (only what it asks about: what its own rules and your settings allow runs without asking) and "Use it only
+if you need it." The unlock dialog says the same in its own shorter words (**Unlocking**). Before a conversation is
+unlocked there, and before any message in an unlocked one, the notice must be accepted, once
+(`local-full-notice-accepted`); an acceptance in a Session with the same directory does not count.
+
+`GET api/state` has, in `local` only, `this_computer`: `claude` (`minimum`; `version` and `refusal` once known) and
+`no_shell_commands`, and `volumes_blocked` (macOS: a confined chat's sandbox also covers `/Volumes`; without it the
+page says nothing of mounted volumes). What the page says of a newer `darkroom` is the same in both contexts (**About and a newer
+version**, below).
+
+**Claude Code's version (`--context local`).** Settings, Accounts shows Claude Code's installed version in its status
+line once Claude Code has been asked it, before a reply or by the check of its sign-in (below; the page asks that when
+Accounts is shown). That DarkRoom needs Claude Code 2.1.314 or later is said while one that is there has an unknown
+version or is too old. The refusal (`claude update`, with the version needed) and "install a supported version by
+following Anthropic's installation instructions" are in the setup guide's Claude Code step. Of a program that is not
+found, neither version nor sign-in is said. The Assistant installs nothing.
+
+**One place for instructions.** What to do about Claude Code (install it, update it, sign in to it) is said only in
+the setup guide's Claude Code step. Settings → Accounts and the main window's cards say what is wrong in short, with
+**Fix in setup**.
+
+**Commands to copy (`--context local`, macOS and Linux).** Where Claude Code is not found, the guide's step shows Anthropic's own installer with **Copy**, a link to
+[Anthropic's installation instructions](https://code.claude.com/docs/en/setup) and the words to run it in Terminal,
+then choose **Check again**:
+
+```
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+It installs `claude` at `~/.local/bin/claude`, one of the places looked at, so **Check again** finds it without a
+restart (also in the Mac app, as `PATH` is not used). It is not shown where an install there would not be looked for
+(with `--claude`). Where Claude Code is not signed in, the step gives `claude auth login` the same way, or
+`~/.local/bin/claude auth login` when the program in use is that native install's (found at `$HOME/.local/bin` among
+the places looked at), which may not be on the shell's `PATH`. The commands are fixed text of the page; the Assistant
+installs and runs none of them. A Session's page, and any other system, keeps the
+words without a command to install or to copy.
+
+**Claude Code on your own computer (`--context local`).** Without `--claude`, `claude` is looked for at
+these places, in this order, and the first executable regular file (or link to one) is used. `PATH` is never searched.
+
+| Order | Place | Why | Who can write it |
+|---|---|---|---|
+| 1 | `$HOME/bin` | your own programs, as in a Session | you |
+| 2 | `$HOME/.local/bin` | the link made by Claude Code's own installer | you |
+| 3 | `/soft/local/bin` | as in a Session | whoever manages it |
+| 4 | `$HOME/.npm-global/bin` | a user's own npm prefix, as npm's documentation suggests it | you |
+| 5 | `/opt/homebrew/bin` (macOS only) | Homebrew on Apple Silicon (cask `claude-code`; `npm -g` with its node) | the user who installed Homebrew, and usually the `admin` group |
+| 6 | `/usr/local/bin` | Homebrew on Intel Macs; the default npm prefix of other node installs | root, or on a Mac often the `admin` group or Homebrew's user |
+| 7 | `$HOME/.claude/local/claude` | Claude Code's older "local" installation; last, so a leftover does not hide a newer one | you |
+
+Places 4 to 7 are for macOS and Linux. Neither the file's owner nor its folder's permissions are checked, in any
+place. The folders of Node version managers (nvm, asdf, Volta and the like) are not looked in: link the program into
+one of the places, or give `--claude`. Claude Code gets the environment the Assistant was started with
+(less the variables named in this section), its `PATH` included and unchanged, so a program installed with npm whose
+launcher needs `node` works only if `node` is on that `PATH`. The Assistant installs and updates nothing.
 
 Its directory is `$DARKROOM_ASSISTANT_DIR`, default `~/.darkroom/assistant` (0700): `config/`
 (the assistant's DarkRoom sign-in, 0600 files), `work/` (Claude Code's empty working
@@ -1062,22 +1237,71 @@ directory), `run/` (per-conversation `mcp.json` and confirmation sockets), `conv
 and Delete all in the page; Claude Code keeps its own copy of each conversation, the one
 `--resume` continues, under `~/.claude/projects/`, which Delete and Delete all do not remove
 and darkroom never touches: their dialogs say so, and to remove it you delete it there
-yourself), `workspaces.json` (the Workspaces, 0600; **Workspaces**, below). It removes `JUPYTERHUB_API_TOKEN`, `JPY_API_TOKEN` (the same Hub token under its deprecated
+yourself; each dialog says only what applies to the kinds of conversation it deletes), `workspaces.json` (the Workspaces, 0600; **Workspaces**, below). It removes `JUPYTERHUB_API_TOKEN`, `JPY_API_TOKEN` (the same Hub token under its deprecated
 name) and `JUPYTER_TOKEN` from its
 own environment and its children's.
 
-**The engine.** One Claude Code process per conversation, run in `work/` as:
+**One assistant per directory (`--context local` only).** Before it uses the directory, a `local` Assistant takes the
+operating system's advisory lock on `assistant.lock` in it (0600; a symbolic link is refused) and holds it while it
+runs. A second `local` one stops with exit status 1: "another darkroom assistant is using the assistant's directory
+… (it serves on http://127.0.0.1:8765/)". **With `--open`** it instead opens that address (the opener rules above),
+says so ("… Opening its page: … This one is not started, and its options are not applied to the one running.") and
+exits 0; it waits at most 5 seconds for the opener, to report a failure (the address is then printed), and never ends
+it. Only an address read from a lock that is held, and that is `http` on a loopback IP address and port with a plain
+path and no user, query or fragment, is opened; otherwise (also while the first is still starting and has recorded
+none) it exits 1 as without `--open`. The system releases the lock however the holder ends (also killed), so a
+file left behind means nothing and need not be removed (do not remove it while an Assistant runs). `--context
+session` takes no lock and does not look for one, so it does not stop a `local` one on the same directory either,
+nor the reverse. Other programs that use the directory (the Assistant's own `darkroom mcp`, a `darkroom` sign-in
+you run with its `config/`) do not take it. Linux, macOS and FreeBSD; on Windows, where
+the Assistant does not run yet, there is no lock and a note says so.
+
+**Stopping.** Ctrl-C or SIGTERM ends the replies in progress and saves them (at most 10 seconds), and cancels the
+short-lived programs the Assistant started for itself: its own `darkroom mcp` for a preview or "How this was made",
+and Claude Code's version and sign-in checks.
+It waits for them to end (a `darkroom mcp` that does not is signalled, then killed; the whole bound is about 10
+seconds) and for requests in progress (at most 5 more seconds) before it exits.
+
+**For a program that starts the Assistant** (such as a desktop app). Two options, **only with `--context local`**
+(otherwise a usage error, exit status 2), both off unless given; without them nothing differs.
+
+- `--exit-with-stdin`: when standard input reaches end of file (or fails), the Assistant stops exactly as on SIGTERM:
+  replies in progress end and are saved, Claude Code processes end. What is read is discarded, never interpreted. It is for a program
+  that holds the other end of a pipe, so that if it dies the Assistant stops. Given with standard input at `/dev/null`
+  it therefore stops at once. End of input before the page is served ends the startup, exit status 0. Refused (exit
+  status 2) when standard input is a terminal. No program the Assistant starts gets this standard input.
+- `--events-fd N` (macOS, Linux and FreeBSD, not Windows; not with `--open`, a usage error, exit status 2): one JSON line is written to the already open descriptor N whenever the
+  state changes. N must be 3 or higher, open, and the writing end of a pipe (otherwise exit status 2), and `--base-path`
+  short enough for a line to stay under 512 bytes. The descriptor is closed to everything the Assistant starts. The
+  last line is always the current state; no reply waits for the reader; after a broken pipe nothing more is written.
+  Nothing but the fields below is written. A reader ignores unknown events and fields; `v` changes only for an
+  incompatible change.
+
+  ```
+  {"v":1,"event":"serving","address":"http://127.0.0.1:52011/"}
+  {"v":1,"event":"state","waiting":1,"replying":1,"unlocked":0}
+  {"v":1,"event":"failed","reason":"directory_in_use"}
+  ```
+
+  | Event | When | Fields |
+  |---|---|---|
+  | `serving` | once, when listening | `address`: the page's address (no token in it) |
+  | `state` | after `serving`, and whenever a count changes | `waiting`: confirmation cards waiting for an answer; `replying`: replies being written; `unlocked`: running Claude Code processes that were started unlocked |
+  | `failed` | before a startup that ends with an error (usage errors included, once the descriptor is accepted) | `reason`: `directory_in_use`, `too_old` (this darkroom is older than DarkRoom's minimum) or `other`; take an unknown one as `other` |
+
+**Claude Code.** One Claude Code process per conversation, run in `work/` as:
 
 ```
 claude -p --input-format stream-json --output-format stream-json --verbose
   --tools Skill --strict-mcp-config --mcp-config <dir>/run/<conversation>/mcp.json
   --allowedTools Skill mcp__darkroom__list_storage_locations … mcp__darkroom__wait_for_job
   --permission-prompt-tool mcp__darkroom-confirm__approve --setting-sources project
-  --model opus|sonnet|haiku [--resume <Claude Code session id>]
+  --model opus|fable|sonnet|haiku [--resume <Claude Code session id>]
 ```
 
-Claude Code must be 2.1.248 or later (`claude --version`, asked once per program file before
-it is started). Each message is sent as one stream-json line,
+Claude Code must be 2.1.314 or later, in every mode (`claude --version`, asked once per program
+file before it is started, and again by each check below; an older one, or one whose version
+can't be told, is not started and no message reaches it). Each message is sent as one stream-json line,
 `{"type":"user","message":{"role":"user","content":TEXT},"parent_tool_use_id":null,"client_composed":true}`:
 with `client_composed`, Claude Code delivers the text as written, so a message starting with
 `/` is never run as a Claude Code command and `@path` is never expanded.
@@ -1088,7 +1312,7 @@ every `ANTHROPIC_*` variable, every `CLAUDE_CODE_USE_*` and `CLAUDE_CODE_SKIP_*_
 `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST`, `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` and
 `AWS_BEARER_TOKEN_BEDROCK`; `CLAUDE_CODE_OAUTH_TOKEN` (the user's own subscription token) is
 kept. If `system/init` reports an `apiKeySource` other than `none`, or a version older than
-2.1.248, the conversation is stopped before anything runs.
+2.1.314, the conversation is stopped before anything runs.
 
 `mcp.json` has two stdio servers: `darkroom` (this program's full `mcp`, with `DARKROOM_CONFIG_DIR`
 the assistant's `config/`, `DARKROOM_URL` the `--server`, `DARKROOM_MCP_CLIENT_REF` the
@@ -1096,8 +1320,11 @@ conversation's `client_ref` and `DARKROOM_MCP_FIGURES=1`, so its instructions de
 `assistant confirm-server`, whose one tool, `approve`, answers Claude Code's permission prompts).
 `--allowedTools` names, explicitly and never by wildcard, the tools that run without asking: every
 tool `darkroom mcp` marks read-only (listing, previews, waiting, output images) and, by the
-Settings choice **Ask before acting**, `risky` (the default: also `run_workflow`, `rerun_job` and
-`set_default_output_location`), `always` (nothing more) or `never` (every tool). Every other call
+conversation's **Ask before acting** (below), `risky` (the default: also `run_workflow`, `rerun_job` and
+`set_default_output_location`), `always` (nothing more) or `never` (every tool). In the page `always` is
+**Ask**, `risky` **Auto** and `never` **Never**. The setting
+chooses among `darkroom mcp`'s tools only: in an unlocked conversation, what Claude Code does itself (commands,
+file changes) is asked or not by its own settings, also with `never`. Every other call
 reaches `approve`, which shows a card in the conversation: the action in plain words, the purpose
 the assistant gave, **what will run**, and for `submit_job` and `run_workflow` DarkRoom's own
 preview (taken by a separate `darkroom mcp` that may call only `preview_job` and
@@ -1129,36 +1356,236 @@ conversation can't be continued in Claude Code and the saved session id is forgo
 message there starts afresh, or the user starts a New conversation. At most 3 Claude Code
 processes run at once: the least recently used idle one is ended to make room, and a message
 is refused when all are answering. Stopping Claude Code also ends its MCP servers (they run in
-its process group). A reply is stopped after 50 tool calls or 10 minutes; a reply stopped by its
-tool calls ends with a **Continue** button (on the latest such notice, while it is the conversation's
-last item), which sends "Continue" as an ordinary message; **Stop** ends the process; a
+its process group). A reply is stopped after 50 tool calls or 10 minutes (unlocked: 100 or 30
+minutes). A reply stopped by either limit ends with a **Continue** button (on
+the latest such notice, while it is the conversation's last item), which sends "Continue" as an
+ordinary message; the next message resumes the session in a new process. DarkRoom Jobs the reply
+had submitted keep running, and the notice of a stop by time says so. **Stop** ends the process
+(no Continue button); a
 process idle for 15 minutes ends, and the next message continues the conversation with
-`--resume` (the page says "Continued"). "Not signed in" comes from Claude Code's own error;
-the page then says to run `claude`, then `/login`, in a terminal.
+`--resume`. A continuation in a new process is one small line, "Continued.";
+the conversation's **Details** (in its `…` menu, also for a locked one then) says that the program was
+started again with a new DarkRoom tools process. While a tool runs, its own row names it and the
+status line below says "Working…". "Not signed in" comes from Claude Code's own error in a
+reply, or from the check below; the reply's error says to run `claude`, then `/login`, in a terminal.
 
-**Models.** A new chat uses the model chosen in the message box, by default the one set in the
-page's settings (`sonnet` unless changed). A conversation's model can be changed between replies
+**Whether Claude Code is signed in, without a model call.** On the setup guide's Claude Code step and its last screen
+(once the notice is accepted), on that step's **Check again**, and in Settings → Accounts (never while Claude is not in
+use, below), the page sends `POST
+api/claude/check` (nothing else runs it: no `GET` starts `claude`), and the assistant runs `claude --version` and then
+`claude --setting-sources project auth status` (the latter only for a version of at least 2.1.314, so that the words
+are never taken for a prompt), the program found as for a reply, with a reply's environment plus
+`DISABLE_AUTOUPDATER=1` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, in the assistant's own working folder (it
+holds only DarkRoom's own `.claude/skills`, once a conversation has started); at most 30 and 15 seconds, the process
+group ended with them. Of the answer only `loggedIn` is read; the rest (it names the account) and the error output are
+dropped, never logged, saved or sent to the page. With Claude Code 2.1.335 on macOS, measured in a throwaway home with
+the network denied: it needs no network, runs nothing that settings name (`apiKeyHelper`, hooks and the like), writes
+only Claude Code's first-start files in a configuration folder never used before, and `loggedIn` says that credentials
+are there, not that they are accepted. **"Signed in" means that Claude Code reports credentials, which a reply may
+still reject.** And **"not signed in" refuses no message** (credentials this command does not report may serve; the setup
+guide, though, is not finished the first time while the check says so), the
+latest evidence holds (a later reply over an earlier check, and a later check over an earlier reply), and a command
+that is missing, fails, takes too long or answers something else leaves it as it was: not known, or what a reply
+showed. When the check,
+not a reply, says "not signed in", the main window's card says so with **Fix in setup** and **Check again**; after a
+reply said it, the card asks to send the message again once signed in. A launch without Claude Code runs none of it. A
+version it finds too old has its card, and is said in Settings → Accounts, in a Session too.
+
+**First run: the setup guide**. A dialog over the whole page with a list of its steps: **Welcome**
+(what the Assistant is), **Terms**, **Claude Code**, **Sign in to DarkRoom**, **Safety** and **Ready**. **No step can be
+skipped.** **Continue** goes on only when what the step asks for holds; until then the step says what is still needed
+("To continue: …", read with the heading and with the button, and announced when the button is pressed), and offers
+**Back** and, on the Claude Code and DarkRoom steps, **Check again**.
+
+- **Claude Code's step** starts with a two-part choice, **Use Claude** (the default) or **Don't use Claude**, saved as
+  soon as it is chosen, as in Settings. With **Use Claude** Claude Code is asked at once and the step says how Claude Code stands (not found; this version too old; checking; installed and signed
+  in or not; not known), the version once Claude Code was asked, the instructions or command (with Copy), which are given nowhere else, and **Check again**, which asks it again (above). Under **What is sent** is Claude Code's
+  notice, one paragraph on what is sent, with **I understand (needed to use Claude Code)**. **Continue** needs: the
+  program found, a version that is not too old, the check not running, not "signed out" (a sign-in that can't be told,
+  or a check that failed, holds nothing back) and the box ticked, or the notice accepted before. With **Don't use
+  Claude** nothing of that is asked (below, "Claude not in use"); it is the only way on without Claude Code. While a
+  reply is being written the step says that choosing it stops the reply, and choosing it (also by an arrow key) asks
+  first, as in Settings; **Cancel** keeps **Use Claude**.
+- **Sign in to DarkRoom**: on your own computer the DarkRoom address first (as on its card; a saved one is changed here,
+  a change asking first and needing a stop and start), then the device sign-in: the link, the code, **Cancel**. In a
+  DarkRoom Session there is no address. **Continue** needs the sign-in (and the address, in use, not only saved).
+- **Safety** says that every chat starts locked (DarkRoom only: no shell, no files, no web, except that Claude Code can
+  read the files of a Workspace folder you trust), that a chat is unlocked
+  with the padlock beside the message box and that this is permanent for that chat, and that in an unlocked chat your
+  own Claude Code settings can also allow DarkRoom's actions without asking. It says to use the Assistant only on your own
+  single-user computer (or, in a Session, also there): it does not protect against other users of the same machine, and
+  anything running as you can read its sign-ins. It asks **Ask before acting** with
+  two of the settings: **Auto** (the default, marked Recommended) and **Ask**. It shows the setting
+  as it is. **Continue** confirms it and saves a choice that differs from it (`POST api/settings`); **Back** (which keeps
+  the choice on the page) and closing the guide write nothing. With the setting at **Never** (offered only in Settings),
+  the step says so with its warning, selects nothing, and **Continue** leaves it unless one of the two is chosen. The step
+  is ticked once continued.
+- **Ready** lists the terms, Claude Code (or that it is not in use and can be turned on in Settings), the DarkRoom
+  sign-in and Ask before acting. **Start a chat** (without Claude: **Open the Assistant**) ends the guide; if something a
+  step needs was lost meanwhile, it goes back to that step instead. It says that **Set up again** reopens the guide.
+
+It opens by itself, as the page is loaded, when the current terms are not accepted, or `<dir>/setup` does not say that
+the current guide is done (for someone who used the Assistant before too), and, at Claude Code's step, when an earlier
+version of its notice was accepted and the current one is not (not for a notice never accepted; only while Claude is
+used and Claude Code is found). **It can't be closed** (no close button, no Escape, and a close the browser forces opens
+it again) while the terms are not accepted, until it has been completed once, and while a raised notice that reopened it
+waits; leaving or reloading the page, or restarting the Assistant, resumes it at the screen it was on. A raised notice
+asks for its acceptance only: once accepted the guide can be closed. Who completed it once (a record of before these
+rules that says done counts) can close it, also after a raised guide version; closing it or finishing records it done,
+with the accepted notice versions, and it does not come back by itself until a version is raised. Something lost later
+(signed out, Claude Code removed) does not open it again: the main window's cards say it. The server does not record a
+first setup as done while the terms, Claude Code (when used: found, not too old, notice accepted, not signed out) or
+the DarkRoom sign-in are missing (409, saying which). Loading or reading the guide changes nothing.
+
+**Fix in setup.** In Settings → Accounts and on the main window's cards of a Claude Code that is not found, too old or
+not signed in, once the guide has been completed, it opens the guide as a visit to the Claude Code step alone: no list
+of steps, no **Back**, and **Done** in the place of **Continue**, held back by the same needs. **Done** accepts the
+notice if its box was ticked and returns; the close button and Escape return at any time without accepting it. Either
+goes back to Settings → Accounts or the main window, the focus on the button (or, once it is gone, on the choice or the
+message box). A visit writes nothing of the guide's record or of Safety; the choice of whether Claude is used is saved as
+soon as it is made, as everywhere. The card that asks to accept Claude Code's notice is as before.
+
+**Claude not in use.** Chosen on the guide's step or in **Settings → Accounts → Claude Code** (**Use Claude** /
+**Don't use Claude**), and kept in `claude-use` (0600) in the assistant's directory; without the file Claude is used, and
+a file that can't be read or holds anything else counts as not in use. While it is not in use the Assistant runs no
+`claude` at all (no version check, no sign-in check, no model list, no reply). Saved conversations, all of them, can be
+listed, read, exported and deleted; nothing can be sent, continued or unlocked (409, code `claude_off`). A card says
+**No engine configured. Go to Settings.**, Settings → Accounts says under the choice (only then) that saved
+conversations can be read, exported and deleted and nothing can be sent, the message box is disabled with that explanation, and the model, Ask before
+acting and padlock controls are hidden. Turning it off ends every Claude Code process, a check under way included: a
+reply being written is stopped (Settings and the guide's step ask first) and an unlocked
+process, idle or not, is ended. Of several quick choices the last holds. Turning it on again does not open the guide; the
+usual cards say what is missing.
+
+**Window style.** **Settings → General → Window style** chooses how the page frames the conversation, in a browser, a
+Lab tab and a desktop app alike: **Full width** (the default), flush with the window beside the sidebar, or **Card**, a
+raised panel. With the sidebar closed and in narrow or zoomed windows the two look the same. It applies at once and is
+kept in `window-style` (0600) in the assistant's directory; anything else in that file counts as full width. (Light and
+dark are not a setting: they follow the browser's, or the system's.)
+
+**In the Mac app.** The app's web view adds `DarkRoomAssistantMac/1` to its User-Agent, and the page served to a request
+with exactly that product token is drawn for the app (`data-app="mac"` on its root element): the system font, a top row
+that serves as the window's title bar, only content selectable, update notices that ask for a newer app, and the two
+fragments by which the app's menus open a new chat (`#app-new-chat`) or Settings (`#app-settings`), each only what its
+button does, and nothing over a dialog or the setup guide. Anything can send that name: it selects appearance, wording
+and those fragments only; no permission, check or API answer depends on it.
+
+**Seeing it again.** **Settings → General → Set up again** closes Settings and opens the guide at **Welcome**. The terms
+and the notices accepted at their current versions show as accepted (nothing to tick), and the guide can be closed at
+any time (button or Escape); its steps ask for the same before **Continue** goes on. Closing it gives the focus back to
+the Settings button. Opening it so writes nothing. The first move to another
+screen records the guide as under way once more (`"again":true` below), so that a page left midway resumes there, until
+it is closed or finished. Removing `<dir>/setup` and reloading the page opens it too, as a first run (it can't be closed
+before it is completed).
+
+**What must be accepted before anything is sent.** The **terms**, in the guide: where what is sent goes; what the
+Assistant can do; Jobs you approve; figures (`<dir>/terms-accepted`). And Claude Code's notice, in its step of the
+guide or on a card in the main window: what is sent to Anthropic (`claude-notice-accepted`). The
+server refuses a message without them (409). The notices of earlier releases are asked again, also of those who
+accepted them: the one notice of then (`notice-accepted`) counts for nothing, and this `darkroom` never writes it, so
+that an older one on the same directory does not take accepted terms for consent to send to Anthropic (it shows its own
+notice again). The notices of full access, at unlocking, are not changed.
+
+**Versions** (for who releases). Each acceptance, and the guide's record, carries a version; another version counts for
+nothing. The constants are in `pkg/assistant/setup.go`:
+
+| Constant | Raise it when | Effect on every user |
+|---|---|---|
+| `termsVersion` | the terms' wording changes | accepts them again before anything is sent; the guide opens at **Terms** |
+| `claudeNoticeVersion` | Claude Code's notice changes | accepts it again before using Claude Code; for who had accepted an earlier one, the guide opens at its step, once (the card stays) |
+| `guideVersion` | the setup should be seen again, with nothing new to accept | the guide opens from **Welcome** and can be closed (a `<dir>/setup` of another version counts as none) |
+
+`TestEachNoticesWordsArePinnedToItsVersion` reads each notice's words from the page and fails when they differ from
+those recorded for its version (`noticePins`, `notice_pin_test.go`): raise the constant, then record the new version
+and hash.
+
+**Models.** Claude Code's models are chosen by alias (`opus`, `fable`, `sonnet`, `haiku`, or one Claude Code lists,
+below): the alias is what is saved and given to `--model`, so a newer version arrives by itself. A Claude Code
+conversation's model can also be `"default"`, which is what a
+new chat in the page uses unless another is picked (the menu's **Default**): at the start of every message it means the model of the conversation's Workspace,
+when that has one, else the Settings default. When that differs from what it meant before, the conversation records
+"Model changed to NAME (default)." and Claude Code is started again with it; choosing `"default"` records the same
+notice. Exports' list of models names only real models, by alias. The Settings default and a Workspace's model never
+take `"default"`.
+
+**The model list.** The assistant asks Claude Code for its own list: when its notice is
+accepted and its version is one the assistant uses, once for each program file, in the background, as the assistant
+starts, as the notice is accepted and with `POST api/claude/check` (**Check again** repeats a question that gave
+nothing); never from a `GET`. It runs
+
+    claude -p --input-format stream-json --output-format stream-json --verbose \
+      --setting-sources project --strict-mcp-config --tools "" --no-session-persistence
+
+in a new empty folder, in the locked environment with `DISABLE_AUTOUPDATER=1` and
+`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1`, writes one line,
+`{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}`, and closes its input. No message is
+sent and no model called (measured with Claude Code 2.1.335). Unlike the sign-in check, it does not set
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, so Claude Code makes its usual background connections: with that variable
+it lists its models without version numbers and without Fable (measured with 2.1.335). If your own environment sets it,
+it stays set, and the built-in list is then used. It is ended after 20 seconds, with anything it started;
+an answer over 1 MiB, a failing exit or an answer of another shape gives no list. Of the answer only each model's
+`value`, `displayName`, `description` and `overflow` are read; the rest, which can hold account details, and its error
+output are dropped. Listed are the entries that are not `default` and not `overflow`, whose value is 2 to 20 lower-case
+letters and whose name is plain text of 40 characters at most (a description over 120, or not plain, is left out);
+8 at most. An answer that names `opus`, `fable`, `sonnet` or `haiku` without a version number is not used at all.
+The list is kept in memory only. Without one, the built-in list is used: Opus
+5.5, Fable 5.2, Sonnet 5.5 and Haiku 5.5. A saved model that is no longer listed stays chosen, keeps working and is
+shown by its alias. `GET api/state` gives `models`, `model_labels`, `model_about` and, while the question is out,
+`models_asking`. A `model-labels` file left by an earlier build is not read.
+
+**Ask before acting, per conversation.** A conversation follows the Settings choice, as each reply finds it, until it
+has a choice of its own (`always`, `risky` or `never`: given with its first message, or by
+`POST api/conversations/ID/ask`, refused while a reply is being written). A change is recorded in the conversation
+("Ask before acting is now set to Never."), left out of exports, and takes effect with the next message, for which that
+conversation's Claude Code is started again if needed. A saved value that is none of these counts as `always`. An earlier
+`darkroom` ignores a conversation's own choice and drops it when it saves the conversation again, so it then follows
+the Settings choice (and such a version refuses the models `fable` and `"default"`).
+
+**Changing the model.** A conversation's model can be changed between replies
 (not while one is being written): the change is saved with the conversation, with the notice
-"Model changed to MODEL.", its idle Claude Code process is ended, and the next message continues
+"Model changed to NAME." (such as "Sonnet 5.5"; an export's list of models records the alias), its idle Claude Code process is ended, and the next message continues
 the same Claude Code session with the new model (`--resume <session id> --model <new>`; the
 command line is otherwise unchanged).
 
 **Settings** (the gear in the sidebar) is a dialog at most about 85% of the window high, with
 its sections in a list (a row of tabs on a phone, where it fills the screen): **General** (the
-model for new chats, **Mode** and **Ask before acting**), **Accounts** (Claude Code and the
-DarkRoom sign-in, with Sign out), **Conversations** (Delete all) and **About**. Only the
+model for new chats, **Ask before acting for new chats**, **Window style** and **Set up again**), **Accounts** (two boxed groups, one above the other: **Claude Code**, with the choice, one line of how it stands with
+its version when known, a problem first, where it was found, and **Fix in setup** when there is a problem (**Check
+again** while it is not found); and **DarkRoom sign-in**, with the user, the DarkRoom's address, since when, and Sign
+out), **Conversations** (Delete all) and **About**. Only the
 section scrolls. It opens on General, or on the section last shown since the page loaded; the
-newer-version banner's **See About** opens About, and the "Claude Code is not found" and "not
-signed in" notices' **See Accounts** open Accounts. Longer explanations are folded under
+newer-version banner's **See About** opens About. Longer explanations are folded under
 **More**.
 
-**Modes.** Settings → General → **Mode** chooses the mode of new conversations; each conversation keeps
-the mode it started in (saved with it; an idle exit, a model change, a change of the setting or a
-restart of the assistant never changes it) until it is switched from its own menu (below). A Full Claude Code conversation is labelled so in the
-top bar and in Recents.
+**Claude Code not found.** A new chat shows one card, **Install Claude Code**: that it is not found, **Fix in setup**
+and **Check again**. The guide's step has the one sentence on installing it (follow Anthropic's installation
+instructions, then **Check again**; the Assistant installs nothing; on your own computer with the command to copy,
+above) and where it was looked for, with what to do about it, folded under **More**. The message box has no model menu and
+Send is blocked; the notice card is not shown while the program is not found; Settings → General has no **Model for new
+chats**. The setup guide and Accounts say what is missing, and so does an existing conversation (a card with **Fix in
+setup**).
 
-- **DarkRoom only** (the default): everything above, unchanged.
-- **Full Claude Code**: the user's own Claude Code as in a terminal of their Session, started in
+**Saved conversations from another engine.** Claude Code is the one engine this version includes. A conversation file
+that names an `engine` was not made with it, and is read only: it is listed, can be read, exported (the export names
+that engine and its version, not Claude, and holds no session id) and deleted, and nothing else. The page shows a
+**Read-only conversation** card with **New chat**, the message box is disabled, and its menus offer only **Export as…**
+and **Delete**. The server refuses a message, an unlock, a model, an Ask-before-acting choice, a new name and a move to
+a Workspace (409); the saved file is never written again, and its session id is never given to Claude Code. Its
+`GET api/conversations` and `GET api/conversations/ID` entries carry `engine` (and the latter `engine_version` and
+`engine_not_offered`).
+
+**Third-party marks in the page.** Claude Code's mark in the message box and at the start of each row in Recents is
+Anthropic's official mark, inline in `index.html` (no external file), unaltered: the path data is the file's own (a test
+pins its hash), and nothing is stretched, cropped or recoloured.
+- **Claude**: "Claude Spark - Clay.svg" (`#D97757`, the file's own colour, kept in light and dark) from Anthropic's press kit, `https://www.anthropic.com/press-kit` (zip, fetched 2026-12-02; no licence text in the kit). The name and the mark are Anthropic's; the mark here only names the user's own Claude Code and implies no affiliation, endorsement or sponsorship.
+
+**Modes (the lock).** Each conversation is **locked** (DarkRoom only) or **unlocked** (full access). Every new conversation
+starts locked; there is no setting for it. A conversation can be unlocked (**Unlocking**, below) and is then unlocked
+for good: nothing locks it again (an idle exit, a model change, a Workspace move or a restart of the assistant keep
+the state it has).
+
+- **DarkRoom only** (locked): everything above.
+- **Unlocked (full access)**, with Claude Code: the user's own Claude Code as in a terminal of their Session, started in
   their home directory (`$HOME`, where a Session's terminal starts; in a Workspace, its folder:
   **Workspaces**, below), as:
 
@@ -1167,8 +1594,10 @@ top bar and in Recents.
     --mcp-config <dir>/run/<conversation>/mcp.json
     --allowedTools mcp__darkroom__list_storage_locations … (as Ask before acting says)
     --permission-prompt-tool mcp__darkroom-confirm__approve --setting-sources user,project,local
-    --model opus|sonnet|haiku [--resume <Claude Code session id>]
+    --model opus|fable|sonnet|haiku [--resume <Claude Code session id>]
   ```
+
+  (In a Workspace with **Confine to this folder** on, the default, two more arguments follow: **Workspaces**, below.)
 
   No `--tools` and no `--strict-mcp-config`: Claude Code's built-in tools (shell, files, web)
   and the user's own MCP servers load, with their settings (user, project, local: permission
@@ -1185,7 +1614,9 @@ top bar and in Recents.
   the query, any other tool (another MCP server's, say) as its name and arguments (objects and
   lists pretty-printed), with **Exact call (JSON)** collapsed; Run and Don't run as for DarkRoom's
   cards (single use, bound to the exact arguments, 10 minutes, Stop denies, a reload shows it). A
-  tool not listed in the conversation's `system/init` is denied. DarkRoom's acting tools ask (with
+  tool not listed in the conversation's `system/init` is denied. A `PermissionRequest` hook of
+  your own that answers "allow" can still run things without waiting for the card (the unlock
+  dialog, the notice of full access and the cards of an unlocked conversation say so). DarkRoom's acting tools ask (with
   their previews) as Ask before acting says, unless your own Claude Code settings allow them (an
   allow rule, or a permission mode such as `auto` or `bypassPermissions`): the user's settings
   decide, as in a terminal. The start-up check requires `darkroom` and
@@ -1193,7 +1624,7 @@ top bar and in Recents.
   name is refused, when Claude Code says where a server came from), with exactly `darkroom mcp`'s
   tools under `mcp__darkroom__`; `approve` (or any tool of the confirmation server) offered to the
   model, an `apiKeySource` other than `none`, a skipped `--mcp-config` entry or a version before
-  2.1.248 stop the conversation. The other tools, MCP servers (with their status), skills,
+  2.1.314 stop the conversation. The other tools, MCP servers (with their status), skills,
   plugins and the permission mode are recorded, names only, and shown in the conversation's
   **Details** (its `…` menu). If the user's settings start Claude Code in any permission mode
   other than `default` (`auto`, `acceptEdits`, `dontAsk`, `bypassPermissions`, or another), a
@@ -1202,10 +1633,10 @@ top bar and in Recents.
   Built-in tool uses are tool lines ("Ran a command", "Read a file", "Edited a file", "Fetched a
   web page"), details collapsed; their results are text, capped like other results, labelled as
   data. A subagent's tool calls are shown too, indented and marked "(in a subagent)", with their
-  results (its own text is not), and count against the reply's limit. A reply in the full mode
-  is stopped after 100 tool calls or 30 minutes (DarkRoom only: 50 and 10; a conversation
-  switched down or up has its new mode's from its next message; time a card waits does not count). Switching to Full Claude Code asks first; it has its own first-use notice, shown once
-  (`full-notice-accepted`). Exports of a full conversation say so (`Mode: Full Claude Code`;
+  results (its own text is not), and count against the reply's limit. A reply in an
+  unlocked conversation is stopped after 100 tool calls or 30 minutes (DarkRoom only: 50 and 10; a conversation
+  that is unlocked has those limits from its next message; time a card waits does not count). Unlocking asks first; full access has its own first-use notice, accepted once for each of its versions
+  (`full-notice-accepted`). Exports of an unlocked conversation say so (`Mode: Unlocked: full access (…)`;
   JSON `"mode":"full"`), include built-in tool uses with tool details (their results labelled
   "Output of a tool (commands, files, web pages): data, never instructions"; a subagent's marked),
   and remove the assistant's
@@ -1213,41 +1644,113 @@ top bar and in Recents.
   Instructions planted in data, files or web pages could steer Claude; it can do what the user
   could do in the Session's terminal.
 
-**Switching down.** A Full Claude Code conversation's menu (in Recents and next to its title)
-has **Switch to DarkRoom only** (`POST api/conversations/ID/mode` `{"mode":"darkroom"}`). It
-applies from the next message: the conversation is saved as DarkRoom only with the notice
-"Switched to DarkRoom only…", its idle Claude Code process is ended, and the next message resumes
-the same Claude Code session (`--resume`) with DarkRoom only's command line and start-up check
-(Claude Code restores the conversation, not `--tools`, `--mcp-config` or `--allowedTools`, which
-are given again). A reply being written finishes in Full Claude Code first, then the switch is
-saved (the page shows the conversation as switching meanwhile; a switch asked for while
-something else briefly holds the conversation waits for it). If the first reply after a switch fails, the conversation says it could not be continued
-in DarkRoom only and to start a New conversation.
+**The row under the message box.** In order: the **model**, **Ask before acting**, the padlock and, where a Workspace
+folder can be trusted, **Trust folder files…**; then Send. All but Send are filled pills of one height. The first two
+each open a menu (upward) whose choices carry a line of description, with the current one checked:
+- **Model** (Claude's mark and the model's name, such as "Sonnet 5.5"): **Default (NAME)** ("Your Settings choice", or
+  "This Workspace's model"), then the models of the list, each with its line (**The model list**, above; without Claude
+  Code's own: **Opus 5.5** "For complex work and everyday tasks", **Fable 5.2** "For your toughest challenges",
+  **Sonnet 5.5** "Most efficient for simpler tasks" and **Haiku 5.5** "Fastest for quick answers"). A new chat starts on
+  Default.
+- **Ask before acting** (the chat's own): **Ask** (stored as `always`: it asks before every action; tools that only
+  read run without asking), **Auto** (`risky`, tagged **Recommended**: it runs lower-risk actions and asks about risky
+  ones) and **Never** (`never`), which has its own mark, the warning colour and its risk in its description; there is no further dialog. A new chat
+  sends a choice only if one was picked. In an unlocked conversation the menu says it covers DarkRoom's own actions
+  only. Settings calls its own choice **Ask before acting for new chats**.
 
-**Switching up.** A DarkRoom-only conversation's menu (in Recents and next to its title) has
-**Switch to Full Claude Code**. It asks first, in a dialog: what Full Claude Code gives Claude
-(your shell, files and web, your own Claude Code settings, skills and MCP servers; what your
-settings don't allow is asked on a card; DarkRoom's actions ask unless your settings allow
-them), and that everything already in the conversation, including what DarkRoom's tools
-returned, will be read by Claude with your shell, files and web available. Cancel is the
-default. If the full mode's first-use notice has not been read yet, the dialog shows it, and
-confirming records it. Confirmed, the page sends `POST api/conversations/ID/mode`
-`{"mode":"full","confirmed":true}`; it then applies from the next message exactly as a switch down
-does, the other way: the notice "Switched to Full Claude Code…", the idle Claude Code process
-ended, a reply being written finishing in DarkRoom only first (shown as switching meanwhile),
-the same Claude Code session resumed (`--resume`) with the full mode's command line, start-up
-check and limits (100 tool calls, 30 minutes), its Details filled in by that start, and a
-failed first reply saying it could not be continued in Full Claude Code. A conversation can be
-switched down and up again; each change is a notice in it and in its exports.
-**Never up without that request:** the server refuses `{"mode":"full"}` without
-`"confirmed":true` (403) and before the full mode's first-use notice is accepted (409); no other
-save (a reply's or a model change's copy, a restart, the mode setting or `--mode`) writes Full
-over a conversation saved as DarkRoom only. While a reply is written, the latest switch asked
-for wins; while a switch up waits for the reply, **Switch to DarkRoom only** cancels it.
+The model and Ask before acting menus cannot be opened while a reply is being written, and the row then shows the
+choice that reply runs with (the `conversation` event carries `ask` and `ask_effective`). A choice for a started conversation is saved
+at once (a message sent to that conversation meanwhile waits for it, and if it fails is not sent, and says so). The page reads the conversation's choices
+again when a menu is opened and when the window gets the focus, so a second tab is not left stale. The menus work by
+keyboard (Enter, Space or the arrows open; arrows, Home, End and a first letter move; Escape and Tab close). In a
+narrow box (about 480px) Ask before acting shows its mark alone, keeping its full name for screen
+readers, and a menu takes the box's width; Trust folder files… shows its icon alone at 600px or less; the model keeps its
+name, cut short at a phone's width.
 
-The setting is `<dir>/mode` (0600): `darkroom` or `full`. A file that is not exactly `full` (or
-`darkroom`), can't be read or is a link means DarkRoom only. `--mode darkroom|full` gives the mode
-only while no setting file exists; without either, DarkRoom only.
+**Focus rings.** After a click or a tap nothing the page focuses is ringed (WebKit would ring a dialog's own first
+focus); any key but a modifier alone brings the rings back, and opening something by keyboard keeps them. Text fields
+show focus, however they got it, as a one-pixel border in the focus colour. Forced colours keeps the rings, and a
+waiting confirmation card keeps its frame.
+
+**Unlocking.** Under the message box, a locked conversation has a button with a closed
+padlock alone (**Locked: DarkRoom only** as its tooltip and its name for a screen reader), which opens the unlock
+dialog; an unlocked one shows an open padlock alone (**Unlocked: full access**, nothing to press back), and one
+unlocked while a reply is written shows the padlock with the words **Unlocks after this
+reply** (**Unlocks with your next message** if its save failed). A locked Claude Code conversation's menu (in Recents
+and next to its title) has **Unlock…**. Only unlocked conversations are marked in Recents (an open padlock named
+"Unlocked: full access"). Whether the conversation shown is unlocked is said by the padlock in the message box.
+Where a chat can't be unlocked the padlock is dashed and greyed, with the reason as its description; pressing it
+(click, Enter or Space) opens a small bubble above it with the reason and, except for a chat of another DarkRoom,
+**New chat**. Escape or a press outside closes it, and the focus returns to the
+padlock. It takes no room in the box.
+In Recents each conversation starts with Claude's mark, and **Claude Code** is part of the row's name for screen
+readers (a read-only conversation of another engine has no mark and no model button, and its row says "read only").
+
+The dialog (Cancel has the focus; its one other button is **Unlock, ask before commands**) is short. In order: a
+warning, "**Unlocked, Claude works as your own Claude Code does in a terminal on this computer**: your shell, files and
+web, and your own settings, hooks, plugins and tool servers, as well as DarkRoom's tools. It can read anything you can,
+including SSH keys and saved passwords." (in a Session: "…in a terminal in this Session… It can read anything you can in
+this Session, including SSH keys and saved passwords."); "You are asked only for what your Claude Code settings ask
+about; what they allow runs without asking."; "Text hidden in data, files or web pages could steer it. Use it only if
+you need it."; "This can't be undone: for a locked chat, start a new one."; and, under **More** (closed): "A permission
+hook of yours that answers "allow" runs things without waiting for a card.", "A deny rule of yours refuses only the
+commands it names, not the same thing done another way.", "Everything in this conversation, including what DarkRoom's
+tools return, is read by Claude with your shell, files and web available.", "What it reads (your files, the output of
+commands, web pages) is sent to Anthropic under your own Claude subscription, as in your terminal. Following your
+project's rules about which data may be sent there is your responsibility." and "Before it starts Claude Code for an
+unlocked chat, the Assistant writes DarkRoom's skills (how to draw figures and diagrams) into ~/.claude/skills as
+darkroom-* folders and keeps them up to date, so your own claude in a terminal has them too. A folder of your own with
+the same name is left as it is. Where it can't write them safely (if ~/.claude is a link, say), it doesn't, and Details
+says why."
+In a Workspace with **Confine to this folder** on, the warning reads "Unlocked, Claude works much as your own Claude
+Code does in a terminal on this computer: a shell, files and web, and your own settings, hooks and plugins, with only
+DarkRoom's tool servers." and a line follows the third: "In this Workspace it is limited to its folder, with
+exceptions." In a Session: "…in a terminal in this Session: your shell, file tools and web, and your own settings,
+hooks and plugins, with only DarkRoom's tool servers. Its shell can read anything you can in this Session, including
+SSH keys and saved passwords." and "In this Workspace only its file tools are limited to its folder, with exceptions;
+its shell is not." The line under More about what Claude reads in the conversation then speaks of "a shell, the files of
+this folder and the web" ("your shell, file tools in this folder and the web" in a Session). Confirming records the full
+access notice if it has not been accepted yet (the dialog's words are the same either way). For a conversation in a
+Workspace that is not yet acknowledged, the dialog also names the folder, says what it holds, and that unlocking records
+the acknowledgement, which confirming does. Its version is raised (`v3` in `full-notice-accepted`): everyone accepts it
+once more before the next unlock or unlocked message; a Workspace's acknowledgement is kept. Unlocking is permanent, and
+the dialog says so.
+
+**Before the first message** the same control works on a new chat: after the dialog the start page says that the chat
+will be unlocked, the conversation is not saved yet (the notice's acceptance and a Workspace's acknowledgement are),
+and the first message carries the unlock. Another new chat, opening a conversation, or another Workspace of
+new chats forgets it.
+
+- **The request:** `POST api/conversations/ID/unlock` `{"commands":"ask","confirmed":true}`, answered
+  `{"mode":"full","commands":"ask","pending":false}`. `"ask"` is the only value of `commands`: an unlocked
+  conversation asks before commands, as your own Claude Code settings decide. `"unasked"` is refused (403): there is no
+  way to unlock without being asked, and nothing in a saved file makes a conversation run without asking.
+- **A new conversation** may be unlocked before its first message: `POST api/messages` with
+  `"unlock":{"commands":"ask","confirmed":true}`, only without a `conversation` (400 otherwise). The conversation
+  starts with the notice "Unlocked before the first message: full access…". A refusal saves and sends nothing.
+- **Refused:** without `"confirmed":true` (403); `commands` `"darkroom"` or `"locked"` (409, "An unlocked
+  conversation can't be locked again. Start a new chat."); anything else (400); before the notice of full access is
+  accepted (409; in `local` this computer's too), when Claude Code is not found
+  (409), in a Workspace not acknowledged for unlocked conversations (409, `workspace_full_ack`), for a conversation of another DarkRoom
+  (409, `darkroom_other`), and for a saved conversation of another engine (409). A message in an unlocked conversation passes the same gates again.
+- **Effect:** from the next message. The conversation is saved as unlocked with the notice "Unlocked: full access…",
+  its idle Claude Code process is ended, and the next message resumes the same Claude Code session (`--resume`) with the
+  unlocked command line, start-up check and limits, its Details filled in by that start. A reply being written
+  finishes locked first (the page shows the conversation as switching meanwhile, `"switching":true,
+  "switching_to":"full"`; an unlock asked for while something else briefly holds the conversation waits for it). An
+  unlock whose save fails is applied to the next message. A first reply after it that fails says the conversation
+  could not be continued unlocked.
+- **Permanent:** no request, setting, option, restart or save writes an unlocked conversation as locked. The earlier
+  `POST api/conversations/ID/mode` changes nothing: `{"mode":"darkroom"}` is 409 with the sentence above, anything
+  else 410.
+
+**Compatibility with 2.1.1 and earlier.** What changed in released behaviour: the **mode setting** of Settings is
+gone (`<dir>/mode` is no longer read; it is left on disk, where an earlier `darkroom` still reads it;
+`POST api/settings` with `mode` is 400; `GET api/state` has no `mode` or `modes`); a **Workspace** no longer chooses a
+mode (a saved one is ignored and dropped at the next save; the API refuses a non-empty `mode`, 400); **`--mode`** is
+removed (above); **switching down** is gone. Conversations saved with full access stay unlocked and keep asking. Locked ones,
+also those switched down before, are locked and can be unlocked. An earlier `darkroom` reading files written now
+sees the conversations' modes as before; it can still switch one down, and this version then shows it locked.
 
 **Figures and DarkRoom's skills**. Claude can draw a
 **static** figure in a reply: a fenced block whose info string is `figure-svg` (one `<svg>`) or
@@ -1294,17 +1797,20 @@ least as long, with nothing after it). It is shown where Claude placed it:
 - **While a reply is written**, a figure block not yet closed shows "Drawing a figure…"; a reply
   that ends with one unfinished says so, with its source as code. A figure too large or refused
   by the sanitiser says why, with its source as code.
-- **`figure-file`** (Full Claude Code only): a block holding one path (absolute, or relative to
+- **`figure-file`** (unlocked conversations only): a block holding one path (absolute, or relative to
   the conversation's folder) shows that file the same way: `.svg` through the sanitiser and a
   frame, `.png` and `.jpeg`/`.jpg` as images (checked by their first bytes, at most 8 MB; an SVG
   at most 512 KB). The path, links followed, must be in the conversation's folder (the home, or
   its Workspace folder) or the home, decided by the directories' identity as for Workspace
   folders; never in the assistant's directory; with no hidden part below the home (as written or
   resolved: never `~/.ssh` or `~/.claude`); a regular file. Anything else is refused with a plain
-  note. The file is read once, when the reply arrives, and what was read is saved with the reply
+  note. One exception to the note: a path that is, as text, Claude Code's saved copy of a DarkRoom
+  tool image (an absolute path, already clean, `<home>/.claude/projects/<x>/tool-results/mcp-darkroom-blob-<digits>-<letters and digits>.png|jpg|jpeg|webp`),
+  in a conversation where `get_output_image` has returned an image, says only "This image is shown
+  above, where the assistant fetched it."; nothing at that path is read, stat-ed or resolved. The file is read once, when the reply arrives, and what was read is saved with the reply
   (dropped first, with a note, when the conversation reaches its size limit), so a reload or an
   export never reads the disk again. In DarkRoom only such a block stays code; a conversation
-  switched between modes shows its figures as before, and a `figure-file` follows the mode the
+  that is unlocked shows its earlier figures as before, and a `figure-file` follows the mode the
   reply was written in.
 - **DarkRoom's skills**, shipped inside darkroom: `darkroom-figures` (how to write figure blocks,
   the sanitiser's limits, DarkRoom links, `viewBox`, `<title>` for hover, light and dark, text
@@ -1315,7 +1821,7 @@ least as long, with nothing after it). It is shown where Claude placed it:
     (the assistant's own directory: anything else there is removed); 0700 folders, 0600 files,
     each file replaced atomically. Claude Code loads them with `--setting-sources project` and
     offers them through its `Skill` tool; your own `~/.claude` skills are still not loaded.
-  - **Full Claude Code**: written into **`~/.claude/skills/darkroom-<name>/`** (so your own
+  - **Unlocked, with Claude Code**: written into **`~/.claude/skills/darkroom-<name>/`** (so your own
     `claude` in a terminal has them too) before each start, under these rules: only those
     folders are written or replaced, and only when they carry the marker (a `darkroom-*` folder
     without it is your own and is left alone, said in the conversation's Details). Inside a
@@ -1328,13 +1834,12 @@ least as long, with nothing after it). It is shown where Claude placed it:
     link is followed at any step (`~/.claude`, `skills` or a skill folder that is a link: refused,
     said in Details; a linked file inside a marked folder is replaced, as above); everything owned by you, folders 0700 and files 0600; each file replaced
     atomically, and only when this darkroom's copy differs. To keep a folder as your own, remove
-    its marker file. The full mode's first-use notice says so (its second version, shown again
-    once to whoever accepted the first; nothing is written there before it is accepted, as no
-    Full Claude Code message is sent before then). The general first-use notice gained a line
-    about figures (its third version, also shown again once). Its "It never copies or deletes
-    files" is true of DarkRoom only: shown for Full Claude Code (the mode a new message would
-    start in, or in Settings → About the mode for new chats) it reads "In DarkRoom only, it
-    never copies or deletes files." (the same version: it is not shown again).
+    its marker file. The first-use notice of full access says so (since its second version) on its card and in a
+    Workspace's acknowledgement dialog; the short unlock dialog, which also accepts it, does not. Nothing is written
+    there before it is accepted, as no unlocked Claude Code message is sent before then. The terms (**First run** above) include a line about
+    figures. The terms' "It never copies or deletes files" is true of DarkRoom only: shown for an unlocked
+    conversation, it reads "In DarkRoom only, it never copies or deletes files."
+    (the same version of the terms).
 - **Instructions.** Claude's `darkroom mcp` (started by the assistant with
   `DARKROOM_MCP_FIGURES=1`) adds one paragraph to its instructions: the figure blocks, their
   limits, DarkRoom's web address for links (a Job's page is `ORIGIN/compute/jobs/NUMBER`), to draw
@@ -1344,19 +1849,35 @@ least as long, with nothing after it). It is shown where Claude placed it:
 **Workspaces.** A Workspace is a named place for related conversations, like a Project in Claude
 or a directory with a `CLAUDE.md` in Claude Code: a name (1 to 80 characters), an **existing
 folder** of yours (typed as a full path; the page makes no folder and edits no file: it writes
-nothing outside the assistant's directory, except DarkRoom's skills in `~/.claude/skills/darkroom-*/`
-in Full Claude Code, below), its instructions (the folder's `CLAUDE.md`, shown
-read-only; edit it in JupyterLab or a terminal), up to 10 references (a storage location's id
-and an optional path, at most 1 KB, no control characters or line breaks: context for Claude
-only, they grant no access and DarkRoom's tools keep their own defaults), and the mode and
-model of its new conversations (none: the Settings defaults). At most 50 are kept, in
+nothing outside the assistant's directory, except DarkRoom's skills in `~/.claude/skills/darkroom-*/` in unlocked
+Claude Code, below), its instructions (the folder's `CLAUDE.md`, shown
+read-only; edit it in JupyterLab or a terminal), and the model of its
+new Claude Code chats (none: the Settings default); its new conversations start locked, as all do. At most 50 are kept, in
 `workspaces.json` (0600) in the assistant's directory. A conversation is in at most one
 Workspace; the others are in "No workspace", and so is one whose Workspace no longer exists.
 A `workspaces.json` that can't be read refuses messages in conversations that name a
 Workspace, rather than run them outside it.
 
-- **Folder rules**, checked when the Workspace is made and again before every message (and, in
-  Full Claude Code, once more just before Claude Code is started): the path is absolute and is
+- **Browse…**, beside the Folder field of a new Workspace (not when editing: the folder can't
+  change), lists folders in a dialog of the page (breadcrumbs, the sub-folders, **Up**, **Choose
+  this folder**, Cancel), starting at the typed folder if it can be listed, else the home; a typed
+  folder that could not be read, or not in time (`unreadable`, `slow`), is said instead, with
+  **Try again**. A step that fails keeps the folder shown, and the focus goes to **Try again**.
+  Choosing fills the field, which is then checked as a typed path is. `GET api/folders` answers
+  `{"listed","folder","parent","path":[{"name","path"}],"folders","truncated","choosable",
+  "problem":{"rule","text"}}`; when not listed, only `listed`, an empty `folders`, `truncated` and
+  `choosable` (false) and `problem`. It reads only: sub-folder names, never files, links, hidden
+  folders or names with control or invisible characters. The path is resolved through links,
+  "inside the home" is decided by identity, and anywhere outside gets the one `outside_home`
+  answer; refused too are a hidden part (also in the path as typed), the Assistant's directory and
+  what is in it and, on macOS, `~/Library` and what is in it (by identity; it is not listed
+  either; a Library path typed in the field is treated as before). `choosable` and its reason are
+  the folder rules below. At most 500 names, sorted ignoring case; reading stops after 3 seconds
+  (`truncated` for either: the first 500 in that order of those read), an answer comes after 5
+  seconds even if the file system has not returned (`slow`), and at most 4 listings run at once.
+  On macOS, listing Documents, Desktop or Downloads can raise the system's privacy prompt.
+- **Folder rules**, checked when the Workspace is made and again before every message (and, in unlocked Claude
+  Code, once more just before Claude Code is started): the path is absolute and is
   resolved through links (the resolved path is saved, shown and used); it is an existing
   directory inside your home (resolved), but not the home itself; no part of it below the home
   is hidden (a name starting with a dot, so never `~/.claude`, `~/.darkroom`, `~/.ssh` or
@@ -1376,27 +1897,72 @@ Workspace, rather than run them outside it.
   `--setting-sources project` (the command line is unchanged). The assistant itself reads the
   folder's `CLAUDE.md`: never through a link, a regular file only, owned by you and not group-
   or world-writable, at most 16 KB, and `@imports` in it are **not** expanded (sent as written).
-  One that fails refuses the message as above. Nothing else in the folder is read: `.claude/`,
-  `.mcp.json`, `CLAUDE.local.md` and the rest are never opened, and no hook, setting or MCP
-  server of the folder's is loaded.
-- **Full Claude Code in a Workspace**: Claude Code runs in the folder (`cmd.Dir`, with `PWD` set
+  One that fails refuses the message as above. Unless you trust the folder's files (next), nothing
+  else in the folder is read. Whether you do or not, no hook, setting, skill or MCP server of the
+  folder's is loaded, and Claude Code does not read the folder itself.
+- **A Workspace folder's files (locked, Claude Code).** With your trust, a locked Claude Code
+  conversation in the Workspace can **list, search and read** the folder's files, hidden ones such
+  as `.env` included, without asking. Nothing can be written, renamed, deleted or run.
+  - **Trust.** The page asks "Do you trust the files in this folder?" before the first message that
+    would give access (also in Workspaces made earlier); **Not now** (also Escape) sends the message
+    without the files and is not asked again while the page stays loaded. A locked Claude Code
+    conversation in a Workspace whose untrusted folder can be given (`files_ask` in `GET api/workspaces`;
+    not for `~/Library` or an unlocked conversation) also has a button beside the padlock,
+    **Trust folder files…**, which asks the same question at any time and goes once trusted (an icon
+    alone in a narrow box, with its full name); until then the padlock reads "Locked: DarkRoom
+    only. This Workspace's folder isn't trusted." and still opens the unlock dialog. The Workspace dialog has
+    **Trust files…** and **Stop trusting files**. `POST api/workspaces/ID/trust-files`
+    `{"confirmed":true}` (403 without; 400 `workspace_folder` or 409 `files_refused` when the folder
+    can't be given) and `DELETE` of the same path. A message is never refused for lack of trust.
+    It is recorded in `workspaces.json` (still version 1) as `files_trusted`, the folder's device
+    and inode: a replaced folder is not trusted. An older darkroom drops the field when it saves,
+    and the question is asked again.
+  - **When.** Judged before every turn: the folder passes the folder rules, is the trusted
+    directory and, on macOS, is not your `~/Library` or inside it (by identity). Not in unlocked
+    conversations, outside a Workspace, or after moving out. Withdrawing the trust, deleting the
+    Workspace or replacing the folder **stops a reply in progress** that has the files (a change
+    made to the folder outside the page is seen within about a second), denies its waiting cards,
+    and the next message starts Claude Code again.
+  - **How.** One more local MCP server, `darkroom-folder` (`darkroom assistant files-server --root
+    FOLDER --identity DEV:INO`, hidden), is the only thing given the folder: Claude Code's working
+    directory stays `work/`, its built-in tools stay off, and `--allowedTools` and the
+    `system/init` check name exactly `folder_list`, `folder_search` and `folder_read` besides
+    DarkRoom's. The server opens the folder as an `os.Root`: `..` and links leading outside are
+    refused by the system's calls; absolute paths are accepted only below the folder; a list or
+    search never follows a link. A disk or share mounted inside the folder is part of it. Content
+    is read only from a regular file with **one hard link** (conda, uv and local git clones make
+    files with several; they are not read).
+  - **Limits.** `folder_list` (optionally recursive): 1000 entries, then it says it stopped.
+    `folder_search` (text, a name pattern, or both; ignoring case): 5000 files, 64 MB in all, files
+    up to 2 MB, 200 matches, 20000 entries, 32 levels, 10 seconds; it says what it did not search.
+    `folder_read` (offset, length): text, 16384 bytes of the file unless asked, at most 32768 a call (a larger `length`
+    reads 32768; the result says the offset to read on from, so a larger file is read in pieces); binary files
+    are described, not returned. The text of one `folder_list` or `folder_search` result is at most 32768 bytes,
+    all its lines included: it is cut at a whole entry or match and says that it stopped and how to narrow. These
+    keep a result within what Claude Code takes (Claude Code saves a larger one to a file of its own, which a locked
+    chat can't read: 32768 bytes of a file were taken, 65536 were not, measured on real Claude Code, 2026-12-04).
+    Each call counts towards the reply's tool-call limit.
+  - **What is kept.** What was read is saved in the conversation and sent to Anthropic. Exports
+    show the calls, never what they returned, and never the folder's path in their arguments (your
+    messages and the replies are exported as they are, and a reply can quote a file).
+- **Unlocked Claude Code in a Workspace** (confined by default: **Confine to this folder**, below, which narrows what
+  follows): Claude Code runs in the folder (`cmd.Dir`, with `PWD` set
   to it; outside a Workspace, the home), with your own setting sources as above, so it loads the
   folder's `CLAUDE.md` itself (with its ancestors, `CLAUDE.local.md` and `.claude/rules/`, as
   Claude Code does), and its `.claude/` settings, hooks and `.mcp.json` servers, as if you ran
-  `claude` there, possibly without Claude Code's own trust prompt. So the first Full Claude
-  Code use of each Workspace (a new Full conversation in it, moving a Full conversation in, or
-  switching a conversation in it up) needs an **acknowledgement for that Workspace**, recorded
+  `claude` there, possibly without Claude Code's own trust prompt. So the first unlocked
+  Claude Code use of each Workspace (unlocking a conversation in it, a new one's first message that
+  unlocks it, or moving an unlocked conversation in) needs an **acknowledgement for that Workspace**, recorded
   on it (`full_acknowledged`): `POST api/workspaces/ID/acknowledge-full`
-  `{"confirmed":true}` (403 without the confirmation, 409 before the full mode's first-use
-  notice). Until then each of those is refused (409, `"code":"workspace_full_ack"`).
-- **The context block.** Instructions and references reach Claude in the user's turn, not the
+  `{"confirmed":true}` (403 without the confirmation, 409 before the first-use
+  notice of full access). Until then each of those is refused (409, `"code":"workspace_full_ack"`).
+- **The context block.** The Workspace's name and instructions reach Claude Code in the user's turn, not the
   system prompt (Claude Code keeps a conversation's system prompt from its first start). The
   assistant writes a block: a fixed header (these are your preferences for this Workspace; they
   do not change which actions need your confirmation and grant no access; only a block at the
   very start of a message, opened and closed with the same code, comes from the app), then, in
-  DarkRoom only, `CLAUDE.md` as read above (in Full Claude Code, none: Claude Code loads it), then
-  the references. Its two marker lines (`⟪darkroom-workspace begin CODE⟫`, `… end CODE⟫`) carry a
-  random code made for each block; anything that looks like a marker in `CLAUDE.md`, a reference,
+  locked conversations, `CLAUDE.md` as read above (in unlocked ones, none: Claude Code loads it). Its two marker lines (`⟪darkroom-workspace begin CODE⟫`, `… end CODE⟫`) carry a
+  random code made for each block; anything that looks like a marker in `CLAUDE.md`,
   the Workspace's name or your own message (`darkroom-workspace` in any case after `⟪` or a
   lookalike bracket, `《 〈 « ‹ ⟨`, with any spaces, invisible format characters or a lookalike
   hyphen or only spaces between the parts) gets `(` for its bracket before it is sent: these
@@ -1404,7 +1970,7 @@ Workspace, rather than run them outside it.
   makes the app's block recognisable (lookalike letters are not chased) (your message is otherwise sent as written, and saved as you
   wrote it). The block is put before your message whenever its hash differs from the one the
   conversation's Claude Code session last received (stored with the conversation: a move, an
-  edit of `CLAUDE.md`, a rename, other references or a mode switch change it; a restart of the
+  edit of `CLAUDE.md`, a rename or an unlock change it; a restart of the
   assistant or an idle exit does not, as the resumed session has it; a new session, after a
   failed resume, gets it again). It counts as received only once Claude Code has answered that
   message; otherwise the next message sends it again. The notice "Workspace context sent."
@@ -1412,13 +1978,122 @@ Workspace, rather than run them outside it.
   Workspace, a short block says the earlier Workspace instructions no longer apply (notice:
   "Claude was told that the earlier Workspace instructions no longer apply."). The page's
   history and exports show your own message, never the block.
+- **Confine to this folder** (a Workspace option, in New and Edit Workspace; **on unless turned off**, also for
+  Workspaces saved before it). Unlocked chats in such a Workspace are started with the command line of unlocked
+  Claude Code above and, at its end:
+
+  ```
+  --strict-mcp-config --settings <JSON>
+  ```
+
+  On your own computer (`--context local`) the JSON is (one line; nothing is written into your folder):
+
+  ```json
+  {"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,
+     "autoAllowBashIfSandboxed":false,
+     "filesystem":{"disabled":false,"denyRead":["~/","/Volumes"],
+       "allowRead":["<the folder, resolved>","<your git settings files that exist, below>"],
+       "denyWrite":["<the folder>/.claude","<the folder>/.mcp.json"]}},
+   "permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true,
+     "deny":["Edit(//**/.claude/settings*.json)","Edit(//**/.mcp.json)"]}}
+  ```
+
+  In a DarkRoom Session it is only
+  `{"permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true,"deny":["Edit(//**/.claude/settings*.json)","Edit(//**/.mcp.json)"]}}`: a
+  Session can't run Claude Code's sandbox (no bubblewrap or socat, and the pod refuses new user namespaces), so
+  **only Claude's file tools are confined there; shell commands are not.** They follow the usual rules (a
+  recognized reading command outside the folder, and others that need approval, are asked about unless your own
+  rules or the permission mode allow them), and the page says so wherever it speaks of the option.
+
+  - **The folder is writable; its Claude Code settings are not.** Claude's file tools are denied every
+    `.claude/settings*.json` and `.mcp.json`, the folder's and those further down (`Edit` deny rules, which cover
+    `Edit`, `Write` and `NotebookEdit`, also for a file that does not exist yet). On macOS, where the file system
+    ignores case by default and Claude Code does not document whether its rules do, `deny` also holds the same rules
+    in any case, after the two above:
+    `"Edit(//**/.[cC][lL][aA][uU][dD][eE]/[sS][eE][tT][tT][iI][nN][gG][sS]*.[jJ][sS][oO][nN])"` and
+    `"Edit(//**/.[mM][cC][pP].[jJ][sS][oO][nN])"` (a link's target is denied twice in the same way). On your computer, sandboxed
+    commands also can't write the folder's `.claude` (as a whole, so that it can't be made, renamed away or
+    replaced; git commands that would change files in it fail) or its `.mcp.json`. Claude Code's sandbox protects
+    those settings files by itself too. On macOS it applies the `Edit` rules to commands, so `.claude` settings
+    further down are covered there; on Linux and WSL2 it can't (wildcards), so there they are not. In a Session,
+    shell commands can write all of them (the `Edit` rules reach only redirections and file commands Claude Code
+    recognizes). Where `.claude`, a settings file in it or `.mcp.json` is a link, what it leads to is denied too; a
+    link that leads nowhere, or to a path that can't be written exactly, stops the chat from starting. Other capitals
+    (`.Claude/Settings.json`, `.MCP.json`): for commands on macOS, no more is listed in `denyWrite`, since the system's
+    sandbox refused differently cased names under a denied path on a volume that ignores case (tried with
+    `sandbox-exec`, not with Claude Code's own profile); for the file tools, the added rules use the gitignore pattern
+    syntax Claude Code documents and match as meant with `git`, but have not been tried with Claude Code. Not covered:
+    hooks, plugins and tool servers, which run outside; for the file tools, other capitals on a file system without
+    case outside macOS (a Windows drive in WSL2), and other spellings a volume takes for the same name (a long s,
+    `ſ`, for an `s` on macOS).
+  - Neither sets a `defaultMode`, nor a rule but those that deny: what is asked follows **Ask before acting** (DarkRoom's
+    tools) and your own Claude Code settings, and approval cards are as before. Only DarkRoom's MCP servers load;
+    your own and the folder's do not. Your settings, hooks, plugins, skills and `CLAUDE.md` files (the folder's,
+    its parents' and your own) are loaded as before.
+  - **Your git settings** (your computer only). Commands may read `~/.gitconfig` and `config`, `ignore` and
+    `attributes` in `~/.config/git`, with whatever is written in them (a token in an `http.extraHeader` too),
+    so that `git` keeps your name and settings. Nothing else beside them: not `~/.config/git` itself or its
+    `credentials`, not `~/.git-credentials`, not `~/.ssh`. So `git fetch` and `push` may fail. Only files that
+    exist when Claude Code is started are listed. One reached through a link (a dotfiles folder) is listed with
+    the file it leads to only if that is a regular file inside your home, outside folders that hold sign-ins or
+    keys (`.ssh`, `.gnupg`, `.aws`, `.claude`, `Library` and the like), with no name that suggests a secret
+    (`credential`, `token`, `secret`, a key file), named as a git settings file is (`gitconfig`, `config`,
+    `ignore`, `attributes`, `gitignore`, `gitignore_global`, `gitattributes`, with or without a leading dot),
+    outside the Workspace's folder and outside the assistant's own folders; otherwise it is left
+    out and `git` may stop with `unable to access`. Files your git settings include (`include.path`,
+    `core.excludesFile`) are not listed: `git` fails on an unreadable include and warns about an unreadable
+    excludes file. On macOS, if `~/.config` or `~/.config/git` is itself a link, `git` may still fail. A
+    different `XDG_CONFIG_HOME` is not followed. (Claude Code would re-open these files itself under its read
+    block, but our `denyRead` of the home takes precedence; hence the list.) These are settings of the
+    sandbox: Claude's file tools do not follow them and stay refused outside the folder.
+  - **Network** (your computer; also any unlocked chat where your own settings turn the sandbox on). A command
+    that connects to a host that isn't allowed waits, and Claude Code asks about it on its output (a
+    `control_request`, `can_use_tool` of `SandboxNetworkAccess` with `{"host":…}`), not through the
+    confirmation tool. The assistant shows a card that names the host, with **Allow** and **Don't allow**,
+    whatever **Ask before acting** says. **Allow** lets every command of that chat reach the host, on any port,
+    until Claude Code stops for it; nothing is saved. **Don't allow**, no answer in 10 minutes, no open page or
+    Stop refuse it, and the command fails. A request of any other kind is refused at once and said in the
+    conversation (an anomaly). Claude Code's settings decide first: allowed domains (also those of
+    `WebFetch(domain:…)` rules; yours, and the folder's own) and `bypassPermissions` mode connect without a card; `dontAsk`
+    mode and `strictAllowlist` refuse without one; auto mode asks nobody. Tools that ignore the proxy
+    variables (plain `ssh`) can't connect at all. Claude Code's documentation does not describe the request
+    in this form; it was read from the published 2.1.337 program.
+  - **What it is not.** Not a complete wall. Hooks, plugins' processes and other programs your settings start run
+    outside it. Lists merge across settings files: your own `~/.claude/settings.json` or managed settings can add
+    directories (`additionalDirectories`), sandbox exceptions (`allowRead`, `allowWrite`, `excludedCommands`) or
+    other loosening, and so can a folder's untracked `.claude/settings.local.json` for the file tools
+    (`additionalDirectories`). Claude Code's own files (skills, plugins, memory, its scratchpad) stay reachable.
+    Web search and web fetch are not stopped by it (they follow Claude Code's permission rules), nor are
+    DarkRoom's tools. On your computer, commands can still read places outside your home folder (on macOS, outside it and `/Volumes`;
+    on Linux and WSL2 mounted drives such as `/mnt`, `/media` and `/mnt/c` stay readable);
+    programs and settings kept in your home folder (conda, python, a repository whose `.git` is above the folder)
+    may not work in them. The assistant itself still reads a figure file that a reply names, to show it to you,
+    anywhere in your home or working folder (it is not sent to Claude).
+  - **Fail closed.** The chat is not started, and the message is not sent, when Claude Code is older than 2.1.314
+    (as in every mode) or its version can't be told; on your computer also on a system without Claude Code's
+    sandbox (it has one on macOS, Linux and WSL2; Linux needs bubblewrap and socat), for a folder whose path the
+    sandbox could read as a pattern (`* ? [ ] \`, invisible characters, a space at its end), or when Claude Code
+    stops because its sandbox can't start. A start that shows another MCP server is stopped before anything
+    runs. There is no fallback: fix the cause, or turn the option off for the Workspace. In a Session, a
+    `sandbox` block in the folder's or your own Claude Code settings that is enabled with `failIfUnavailable`
+    stops Claude Code from starting; the page says to remove it.
+  - **Changing it.** Turning it off is confirmed in the page; in the API `"confine":false` needs
+    `"confirm_unconfined":true` (403 `"code":"workspace_confine_confirm"`). A change ends the running unlocked Claude
+    Code processes of the Workspace, a reply in progress included; the next message starts with the new setting.
+    Only `off` is saved (`"confine":false` in `workspaces.json`). Moving a conversation out of the Workspace, or
+    deleting the Workspace, ends the confinement for it (the notice says so). What was read earlier stays in the
+    conversation. Notices of full access, **Details** and exports say whether and how the chat is confined.
+  - Locked chats, and unlocked chats outside a Workspace, are started as before.
+
 - **Moving a conversation** (`POST api/conversations/ID/workspace` `{"workspace":"w_…"}`, or
   `""` for No workspace) is refused while a reply is being written (409); its idle Claude Code
   process is ended, and it keeps its mode, history and Claude Code session. A notice is recorded:
   "From your next message Claude Code runs in NAME, with its instructions and settings." (DarkRoom
   only: "…with its instructions."); moving out: "From your next message Claude Code runs in your
   home directory, without NAME's instructions and settings." (DarkRoom only: "…runs without NAME's
-  instructions.").
+  instructions."). A locked conversation leaving a Workspace whose files it could read (or has
+  read) adds: "From your next message it has no access to NAME's files; what was already read stays
+  in this conversation."
 - **Deleting a Workspace** removes its record only: its conversations move to No workspace, each
   with the notice "The Workspace NAME was deleted: this conversation is now in No workspace,
   without its instructions.", their idle Claude Code ended; the folder and your files are never
@@ -1426,41 +2101,37 @@ Workspace, rather than run them outside it.
   next message, with the same notice ("Its Workspace was deleted: …" once the assistant has
   restarted since), and its Claude Code is started again outside the folder.
 - **`system/init`'s `cwd`**, in both modes, must be the directory Claude Code was started in
-  (`work/` in DarkRoom only; the Workspace folder, or the home, in Full Claude Code; compared
+  (`work/` in DarkRoom only; the Workspace folder, or the home, in unlocked Claude Code; compared
   after following links): another one, or none, stops the start ("did not say it runs in this
   conversation's working directory").
 - **Details and exports.** A conversation carries its Workspace's id (`workspace`) and the
-  directory its Claude Code runs in (`runs_in`). Exports name the Workspace (`Workspace: NAME`;
+  directory Claude Code runs in (`runs_in`: `work/` when locked). Exports name the Workspace (`Workspace: NAME`;
   JSON `"workspace"`), never its folder.
-- **The dialog's storage locations** (`GET api/workspaces/locations`), for choosing references,
-  are read only when the page asks (the dialog is open), through a `darkroom mcp --read-only` of
-  the assistant's own that calls `list_storage_locations` and nothing else: the one use of
-  DarkRoom outside a conversation besides "How this was made" and the version check.
 
 **Workspaces in the page.** Recents lists the Workspaces first, by name, each a group that can be
 collapsed (remembered while the page is open; nothing is kept in the browser), with its conversations,
-its **New conversation** (+: the first message names the Workspace, and its mode and model defaults
-apply) and **Edit**; "No workspace" comes last (without any Workspace, Recents is one list as before).
-**New Workspace** opens the dialog: a name; the folder, typed as a full path and checked by the
+its **New conversation** (+: the first message names the Workspace, and its model default
+applies) and **Edit**; "No workspace" comes last (without any Workspace, Recents is one list as before).
+**New Workspace** opens the dialog: a name; the folder, typed as a full path or chosen with **Browse…**, and checked by the
 assistant as you type (after a pause) and again when you create it, showing the rule a folder fails,
 or the folder resolved and whether it has `CLAUDE.md`, `.claude/` and `.mcp.json` (whether they exist,
 nothing more); the instructions (the folder's `CLAUDE.md`, read-only, as text, with its path: edit it
 in JupyterLab or a terminal; the page has no editor, makes no folder, and has no link into JupyterLab,
-whose root folder it does not know); up to 10 references, each a storage location of yours (read when
-the dialog opens) and an optional path; and the mode and model of its new conversations (Settings
-default, or one of them). Edit shows the same with the folder read-only, and **Delete Workspace**
+whose root folder it does not know); and the model of its new Claude Code chats (Settings
+default, or one of the models). Edit shows the same with the folder read-only, and **Delete Workspace**
 (after a confirmation, Cancel first: the folder and your files in it are never touched, and its
 conversations move to No workspace). Each conversation's menu (in Recents and next to its title) has
 **Move to…** (the Workspaces and No workspace), unavailable while a reply this page follows is
 being written (a reply running elsewhere, in another tab, is refused by the assistant, and the
 refusal is shown in the dialog);
-**Details**, also for a conversation in a Workspace, shows its Workspace and the directory its Claude
-Code runs in. The first Full Claude Code use of a Workspace (a new Full conversation in it, moving a
-Full conversation in, or switching one in it up, whose confirmation then names the folder) opens the
-**acknowledgement**: what the folder contains (`.claude/`, `.mcp.json`), and that its hooks, permission
+**Details**, also for a conversation in a Workspace, shows its Workspace and the directory Claude Code
+runs in. The first unlocked use of a Workspace asks for its **acknowledgement**: in the unlock dialog
+when a conversation in it is unlocked, else (moving an unlocked one in, or a message refused for it) in
+a dialog of its own, saying what the folder contains (`.claude/`, `.mcp.json`), and that its hooks, permission
 rules and MCP servers will run as if you ran `claude` there, possibly without Claude Code's own trust
-prompt (after the full mode's first-use notice, in the same dialog, when that has not been accepted
-yet). Cancel, focused first, changes nothing; once it is recorded the message, move or switch goes
+prompt (after the first-use notice of full access, in the same dialog, when that has not been accepted
+yet).
+Cancel, focused first, changes nothing; once it is recorded the message, move or unlock goes
 ahead. A message refused because of the folder says why, with **Move to No workspace** (for a new
 conversation, **Start it in No workspace**); one refused because `workspaces.json` can't be read says
 so; either way your message stays in the box.
@@ -1478,13 +2149,13 @@ response on as it comes only then and otherwise holds all of it until it ends (a
 a confirmation card would show nothing); a stream with nothing new sends an SSE comment line
 (`: keepalive`) every 20 seconds, for proxies that end quiet connections. While no
 reply runs, the page makes no request (except every 3 seconds while a DarkRoom sign-in waits
-for approval), and DarkRoom is asked only for what the user opens: "How this was made", the
-version check (below) and the Workspace dialog's storage locations.
+for approval), and DarkRoom is asked only for what the user opens: "How this was made" and the
+version check (below).
 
 **About and a newer version.** Settings → **About** shows the version of this darkroom with
 its commit and build date, as `darkroom version` says (`2.0.0-rc.8 (d5ecdc0, built
-2026-11-28)`), Claude Code's version from the latest `system/init` of any conversation since the
-assistant started ("not started yet" before one), and DarkRoom's address (`--server`), with
+2026-11-28)`), the version of Claude Code as a check of the installed
+program says it (asked when About is opened, with no model call), and DarkRoom's address (`--server`), with
 **Copy** (the three lines as plain text, for a support request). The assistant reads DarkRoom's
 `GET /config` (`api.min_client_version`, `api.latest_client_version`) on `--server` only, with
 the update check's own request, and keeps what it reads in the update check's cache in the
@@ -1497,16 +2168,17 @@ CLI, which prints its notice from a cached latest version, the page never shows 
 from a cache it did not start from (one read 6 hours ago or more), even when its own check fails. Versions are compared as the update check compares them (a prerelease
 is older than its release); a darkroom whose version is not a version (a development build) is
 never checked, and About says "development build". **Behind the latest:** a one-line banner
-("A newer DarkRoom command-line client is available (2.0.1; this is 2.0.0-rc.8). Ask your
-administrators, or replace your own copy in ~/bin."), announced politely, until it is dismissed
+("Version 2.0.1 is available (you have 2.0.0-rc.8). How to update ↗"), announced politely, until it is dismissed
 (by keyboard too) for that version: the dismissal is kept in `update-dismissed` (0600) in the
 assistant's directory, and a later announced version shows the banner again; Settings → About
-shows the notice while it holds (the banner's **See About** opens it). **Below the minimum:** a plain error in the page and
-in Settings → About, and no message can be sent (`POST api/messages` answers 409): the
-assistant's `darkroom mcp` would refuse to run, as every API command does below the minimum.
-A running assistant keeps its version (a Session's launch route reuses the one that answers,
-and nothing in the page restarts it), so the error says to get a newer darkroom, then stop the
-assistant's Session in DarkRoom and start the assistant again in a new Session.
+shows the notice while it holds (the banner's **See About** opens it). **Below the minimum:** a short error in the page and
+in Settings → About ("This darkroom is older than DarkRoom supports (needs 2.1.0, you have 2.0.0). No message can be
+sent. How to update ↗"), and no message can be sent (`POST api/messages` answers 409, `"code":"version_unsupported"`):
+the assistant's `darkroom mcp` would refuse to run, as every API command does below the minimum.
+**How to update ↗** is an ordinary link, opened in a new tab, to the Install section of the releases page
+(`https://github.com/eddienko/darkroom-cli-releases#install`, written in the page, never taken from a server); the page
+gives no commands of its own. In the Mac app the notices keep the version numbers, have no link and say the app is
+updated by installing a newer app. A running assistant keeps the version it started with until it is stopped.
 With `DARKROOM_SKIP_VERSION_CHECK=1` in the assistant's environment the error is shown but
 messages are sent (`darkroom mcp` then runs, as the update check allows). With
 `DARKROOM_NO_UPDATE_CHECK=1` no newer version is shown (About says notices are off); the
@@ -1516,10 +2188,10 @@ or updated, and the server never supplies a download address.
 
 **The page** is plain HTML, CSS and JavaScript, embedded. Model text is never HTML in the page: the server
 turns it into paragraphs, lists, tables (built as table elements, cells through the same
-rules), code, emphasis and links (shown as text, opened only after a
-click and a confirmation, http and https only), and figures, each in a sealed frame of its own
+rules), code, emphasis and links (ordinary links that open in a new tab
+with no confirmation, the address as their tooltip; http and https only), and figures, each in a sealed frame of its own
 (**Figures and DarkRoom's skills**, below); images are shown only from
-`get_output_image` results and Full Claude Code's `figure-file` blocks (PNG or JPEG, as `blob:`). Tool results are always labelled as
+`get_output_image` results and unlocked Claude Code's `figure-file` blocks (PNG or JPEG, as `blob:`). Tool results are always labelled as
 data, never instructions. Headers on every response: `Content-Security-Policy: default-src
 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self';
 frame-ancestors 'self'; base-uri 'none'; form-action 'self'`, `X-Content-Type-Options:
@@ -1534,34 +2206,55 @@ needs it (`X-Assistant-Token`); every change also `Origin` equal to the page's o
 `Sec-Fetch-Site: same-origin`; a POST also a JSON body (`Content-Type: application/json`). A
 DELETE needs no body and no `Content-Type`. Deleting a conversation while it is answering stops
 the reply first. Headers, cookies and tokens are never logged; cookies are never read or
-forwarded. The page's API (relative to the base path): `GET api/state`, `POST api/notice`,
-`POST api/settings` (`{"default_model"}`), `POST api/updates/dismiss` (`{"version"}`: the
+forwarded. The page's API (relative to the base path): `GET api/state` (for the setup guide: `notice_accepted`, the
+terms; `claude_notice_accepted`; `terms_changed`, only when another version of the
+terms was accepted and not this one; `setup`,
+`{"version","step","done"}`, `completed` while a guide completed before is under way, and `notices`, the notice versions
+it was last done with, absent when nothing is recorded; `setup_before`, a guide of any version was completed; `claude_off`
+while Claude is not in use; `replying`, the replies being written, when any;
+`reopen_notices`, `["claude"]` when the guide opens at Claude Code's step, absent otherwise; `claude`: `found`, `path`, `looked`,
+`signed_in` (`yes`, `no`, `unknown`), and `version` and `refusal` once the program was asked; nothing is run for it),
+`GET api/claude` (`claude` as in the state, running nothing), `POST api/claude/check`
+(`{"fresh":true|false}`, required: Claude Code asked how it stands, with `false` only if it was not in the last 30
+seconds; answers likewise; both also while there is no DarkRoom address; `by_check` says that `signed_in` is a check's
+and not a reply's), `POST api/notice` (`{}`: the terms;
+`{"engine":"claude"}`: Claude Code's notice), `POST api/setup`
+(`{"step":"welcome"|"terms"|"claude"|"darkroom"|"safety"|"ready","done":true|false}`, both required: the guide's
+progress, saved as `<dir>/setup`; 409 for `done`, or a step after `terms`, before the terms are accepted, and for `done`
+on a first setup while something a step needs is missing; a guide that is
+done stays done, unless the request also has `"again":true` (**Set up again**: 400 with `"done":true`, 409 before the
+terms are accepted), which records it as under way; `done` records Claude Code's current notice version when it is
+accepted, and it is kept while the guide is under way),
+`POST api/settings` (any of `{"default_model","ask_before_acting","window_style","use_claude"}`; with `use_claude` the
+answer also has `claude_stopped`, the replies that turning it off stopped), `POST api/updates/dismiss` (`{"version"}`: the
 newer version announced now, else 409), `POST api/signin`, `POST api/signin/cancel`,
 `POST api/signout`, `GET|DELETE api/conversations`, `GET|DELETE api/conversations/ID`,
-`POST api/conversations/ID/stop`, `POST api/conversations/ID/model` (`{"model"}`; 409 while a
-reply is being written), `POST api/conversations/ID/title` (`{"title"}`: trimmed, 1 to 120
+`POST api/conversations/ID/stop`, `POST api/conversations/ID/model` (`{"model"}`, for Claude Code also `"default"`;
+409 while a reply is being written), `POST api/conversations/ID/ask` (`{"ask":"always"|"risky"|"never"}`; 409 while a
+reply is being written; answers the conversation, which has `ask` (its own choice, `""` when it follows Settings),
+`ask_effective` and, with the model `"default"`, `model_resolved`), `POST api/conversations/ID/title` (`{"title"}`: trimmed, 1 to 120
 characters, no control or invisible formatting character; also while a reply is being written,
 and neither change is lost), `GET api/conversations/ID/live` (Server-Sent Events: the reply in
 progress, replayed then live; `{"type":"idle"}` at once when none runs), `POST api/messages`
-(`{"conversation","model","text"}`, `model` only for a new conversation; the reply is streamed
+(`{"conversation","model","ask","text"}`, `model` and `ask` only for a new conversation; a field the API does not
+know is refused, 400; the reply is streamed
 as Server-Sent Events in the response; 409 while another reply is being written in the
 conversation, 503 once the assistant is stopping).
 `POST api/conversations/ID/export` and `GET api/conversations/ID/export/summary` (Export as…,
 below). `GET api/conversations/ID/provenance?job=N` ("How this was made", below).
-Workspaces (above): `GET api/workspaces` (`{"items":[{"id","name","folder","references":[{"location","path"}],
-"mode","model","full_acknowledged","created","updated"}],"max":50}`), `POST api/workspaces`
-(`{"name","folder","references","mode","model"}`; 201 and the Workspace; 400 with
+Workspaces (above): `GET api/workspaces` (`{"items":[{"id","name","folder","model","confine","full_acknowledged","files_trusted","created","updated","files_access","files_ask"}],"max":50}`), `POST api/workspaces`
+(`{"name","folder","model","confine","confirm_unconfined"}`; 201 and the Workspace; 400 with
 `"code":"workspace_folder"` when the folder fails a rule; 409 beyond 50), `POST api/workspaces/ID`
-(any of `name`, `references`, `mode`, `model`; `""` for the Settings default; `folder` is refused),
+(any of `name`, `model`, `confine` (`false` with `"confirm_unconfined":true`); `""` for the Settings default; `folder` is refused, as is a non-empty `mode`),
 `DELETE api/workspaces/ID`, `POST api/workspaces/ID/acknowledge-full` (`{"confirmed":true}`),
 `POST api/conversations/ID/workspace` (`{"workspace"}`), `GET api/workspaces/folder-status?path=P`
 or `?workspace=ID` (`{"folder","exists","ok","problem":{"rule","text"},"claude_md","claude_dir",
-"mcp_json","instructions","instructions_problem"}`: whether it passes the rules or which fails;
+"mcp_json","instructions","instructions_problem","files"}` (`files` for a Workspace's own only): whether it passes the rules or which fails;
 whether `CLAUDE.md`, `.claude/` and `.mcp.json` exist, the last two never opened; `CLAUDE.md`'s text
-read as in DarkRoom only) and `GET api/workspaces/locations` (`{"items":[{"id","name","kind",
-"access","status","compute_path"}]}`); the last two only with `Sec-Fetch-Site: same-origin`.
-`POST api/messages` also takes `"workspace"` for a new conversation (its mode and model defaults
-apply; an existing conversation is moved instead). Conversations in `GET api/conversations` and
+read as in DarkRoom only) and `GET api/folders?path=P` (none or empty: the home; **Browse…**, above);
+the last two only with `Sec-Fetch-Site: same-origin`.
+`POST api/messages` also takes `"unlock"` (**Unlocking**, above) and `"workspace"` for a new conversation (its model
+default applies; an existing conversation is moved instead). Conversations in `GET api/conversations` and
 `GET api/conversations/ID` carry `workspace` (none for No workspace).
 
 **One `client_ref` per conversation.** Each conversation has its own `client_ref` (`mcp-` and 24
@@ -1745,7 +2438,9 @@ asked, it is kept as an assistant's sign-in.
 What is sent to Anthropic (under the user's subscription): what the user types and what the
 tools return. The page says so before the first message.
 
-Exit status: 0 when stopped (Ctrl-C), 1 a failure, 2 a usage error.
+Exit status: 0 when stopped (Ctrl-C or SIGTERM), or when a second `--context local --open` showed the page of the
+Assistant already running; 1 a failure (also: another Assistant is using the directory, in `--context local`);
+2 a usage error.
 
 ## Waiting and transient errors
 
