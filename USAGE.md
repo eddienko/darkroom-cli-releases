@@ -1103,9 +1103,9 @@ Flags:
   speak of this computer instead; `--listen` may be left out, `--open` may be given, the data directory is locked,
   Claude Code is looked for in more places, the DarkRoom address may be given in the page, an unlocked conversation has a stronger notice,
   and the page says how to get a newer `darkroom` and which Claude Code versions are supported (all below). `local` is for
-  your own computer, in your own browser (supported on macOS; Linux not yet tried); no desktop app is released yet (the
-  sources hold a Mac app, `desktop/macos`, an internal test build), no build is signed or notarised, and Windows is not
-  supported. Nothing else differs:
+  your own computer, in your own browser (supported on macOS; Linux not yet tried); a Mac app for Apple silicon (macOS 13.3 or
+  later) is released as a disk image, ad-hoc signed but not signed with an Apple identity or notarised (the first open needs a step
+  the releases README gives); there is none for Intel Macs, Linux or Windows. Nothing else differs:
   the command lines and environments and the modes are the same (DarkRoom only is the default), and what is given to
   the model does not depend on it. What this section says of "this Session" describes `session`.
 - `--open` (only with `--context local`; off unless given; no environment variable): once the page is served, open
@@ -1179,7 +1179,7 @@ if you need it." The unlock dialog says the same in its own shorter words (**Unl
 unlocked there, and before any message in an unlocked one, the notice must be accepted, once
 (`local-full-notice-accepted`); an acceptance in a Session with the same directory does not count.
 
-`GET api/state` has, in `local` only, `this_computer`: `claude` (`minimum`; `version` and `refusal` once known) and
+`GET api/state` has, in `local` only, `this_computer`: `engine` (`minimum`; `version` and `refusal` once known) and
 `no_shell_commands`, and `volumes_blocked` (macOS: a confined chat's sandbox also covers `/Volumes`; without it the
 page says nothing of mounted volumes). What the page says of a newer `darkroom` is the same in both contexts (**About and a newer
 version**, below).
@@ -1372,7 +1372,7 @@ reply, or from the check below; the reply's error says to run `claude`, then `/l
 **Whether Claude Code is signed in, without a model call.** On the setup guide's Claude Code step and its last screen
 (once the notice is accepted), on that step's **Check again**, and in Settings → Accounts (never while Claude is not in
 use, below), the page sends `POST
-api/claude/check` (nothing else runs it: no `GET` starts `claude`), and the assistant runs `claude --version` and then
+api/engines/claude/check` (nothing else runs it: no `GET` starts `claude`), and the assistant runs `claude --version` and then
 `claude --setting-sources project auth status` (the latter only for a version of at least 2.1.314, so that the words
 are never taken for a prompt), the program found as for a reply, with a reply's environment plus
 `DISABLE_AUTOUPDATER=1` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, in the assistant's own working folder (it
@@ -1449,7 +1449,7 @@ soon as it is made, as everywhere. The card that asks to accept Claude Code's no
 **Don't use Claude**), and kept in `claude-use` (0600) in the assistant's directory; without the file Claude is used, and
 a file that can't be read or holds anything else counts as not in use. While it is not in use the Assistant runs no
 `claude` at all (no version check, no sign-in check, no model list, no reply). Saved conversations, all of them, can be
-listed, read, exported and deleted; nothing can be sent, continued or unlocked (409, code `claude_off`). A card says
+listed, read, exported and deleted; nothing can be sent, continued or unlocked (409, code `engine_off`). A card says
 **No engine configured. Go to Settings.**, Settings → Accounts says under the choice (only then) that saved
 conversations can be read, exported and deleted and nothing can be sent, the message box is disabled with that explanation, and the model, Ask before
 acting and padlock controls are hidden. Turning it off ends every Claude Code process, a check under way included: a
@@ -1510,7 +1510,7 @@ take `"default"`.
 
 **The model list.** The assistant asks Claude Code for its own list: when its notice is
 accepted and its version is one the assistant uses, once for each program file, in the background, as the assistant
-starts, as the notice is accepted and with `POST api/claude/check` (**Check again** repeats a question that gave
+starts, as the notice is accepted and with `POST api/engines/claude/check` (**Check again** repeats a question that gave
 nothing); never from a `GET`. It runs
 
     claude -p --input-format stream-json --output-format stream-json --verbose \
@@ -1575,7 +1575,7 @@ a Workspace (409); the saved file is never written again, and its session id is 
 `engine_not_offered`).
 
 **Third-party marks in the page.** Claude Code's mark in the message box and at the start of each row in Recents is
-Anthropic's official mark, inline in `index.html` (no external file), unaltered: the path data is the file's own (a test
+Anthropic's official mark, drawn by the page from the engine's descriptor (`engine_claude.go`, delivered in the generated `engines.js`; no external file), unaltered: the path data is the file's own (a test
 pins its hash), and nothing is stretched, cropped or recoloured.
 - **Claude**: "Claude Spark - Clay.svg" (`#D97757`, the file's own colour, kept in light and dark) from Anthropic's press kit, `https://www.anthropic.com/press-kit` (zip, fetched 2026-12-02; no licence text in the kit). The name and the mark are Anthropic's; the mark here only names the user's own Claude Code and implies no affiliation, endorsement or sponsorship.
 
@@ -2207,14 +2207,14 @@ needs it (`X-Assistant-Token`); every change also `Origin` equal to the page's o
 DELETE needs no body and no `Content-Type`. Deleting a conversation while it is answering stops
 the reply first. Headers, cookies and tokens are never logged; cookies are never read or
 forwarded. The page's API (relative to the base path): `GET api/state` (for the setup guide: `notice_accepted`, the
-terms; `claude_notice_accepted`; `terms_changed`, only when another version of the
+terms; `engine_notice_accepted`; `terms_changed`, only when another version of the
 terms was accepted and not this one; `setup`,
 `{"version","step","done"}`, `completed` while a guide completed before is under way, and `notices`, the notice versions
-it was last done with, absent when nothing is recorded; `setup_before`, a guide of any version was completed; `claude_off`
+it was last done with, absent when nothing is recorded; `setup_before`, a guide of any version was completed; `engine_off`
 while Claude is not in use; `replying`, the replies being written, when any;
-`reopen_notices`, `["claude"]` when the guide opens at Claude Code's step, absent otherwise; `claude`: `found`, `path`, `looked`,
+`reopen_notices`, `["claude"]` when the guide opens at Claude Code's step, absent otherwise; `engine`: `found`, `path`, `looked`,
 `signed_in` (`yes`, `no`, `unknown`), and `version` and `refusal` once the program was asked; nothing is run for it),
-`GET api/claude` (`claude` as in the state, running nothing), `POST api/claude/check`
+`GET api/engines/{id}` (`{id}` an engine id, `claude`; another is 404; `engine` as in the state, running nothing), `POST api/engines/{id}/check`
 (`{"fresh":true|false}`, required: Claude Code asked how it stands, with `false` only if it was not in the last 30
 seconds; answers likewise; both also while there is no DarkRoom address; `by_check` says that `signed_in` is a check's
 and not a reply's), `POST api/notice` (`{}`: the terms;
@@ -2225,8 +2225,8 @@ on a first setup while something a step needs is missing; a guide that is
 done stays done, unless the request also has `"again":true` (**Set up again**: 400 with `"done":true`, 409 before the
 terms are accepted), which records it as under way; `done` records Claude Code's current notice version when it is
 accepted, and it is kept while the guide is under way),
-`POST api/settings` (any of `{"default_model","ask_before_acting","window_style","use_claude"}`; with `use_claude` the
-answer also has `claude_stopped`, the replies that turning it off stopped), `POST api/updates/dismiss` (`{"version"}`: the
+`POST api/settings` (any of `{"default_model","ask_before_acting","window_style","use_engine"}`; with `use_engine` the
+answer also has `engine_stopped`, the replies that turning it off stopped), `POST api/updates/dismiss` (`{"version"}`: the
 newer version announced now, else 409), `POST api/signin`, `POST api/signin/cancel`,
 `POST api/signout`, `GET|DELETE api/conversations`, `GET|DELETE api/conversations/ID`,
 `POST api/conversations/ID/stop`, `POST api/conversations/ID/model` (`{"model"}`, for Claude Code also `"default"`;
@@ -2248,7 +2248,7 @@ Workspaces (above): `GET api/workspaces` (`{"items":[{"id","name","folder","mode
 (any of `name`, `model`, `confine` (`false` with `"confirm_unconfined":true`); `""` for the Settings default; `folder` is refused, as is a non-empty `mode`),
 `DELETE api/workspaces/ID`, `POST api/workspaces/ID/acknowledge-full` (`{"confirmed":true}`),
 `POST api/conversations/ID/workspace` (`{"workspace"}`), `GET api/workspaces/folder-status?path=P`
-or `?workspace=ID` (`{"folder","exists","ok","problem":{"rule","text"},"claude_md","claude_dir",
+or `?workspace=ID` (`{"folder","exists","ok","problem":{"rule","text"},"instructions_file","settings_dir",
 "mcp_json","instructions","instructions_problem","files"}` (`files` for a Workspace's own only): whether it passes the rules or which fails;
 whether `CLAUDE.md`, `.claude/` and `.mcp.json` exist, the last two never opened; `CLAUDE.md`'s text
 read as in DarkRoom only) and `GET api/folders?path=P` (none or empty: the home; **Browse…**, above);

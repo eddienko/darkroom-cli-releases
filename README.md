@@ -9,6 +9,17 @@ This repository only carries the programs (see [Releases](../../releases)) and t
 documents: [USAGE.md](USAGE.md) is the command reference, [CHANGELOG.md](CHANGELOG.md)
 the history of changes.
 
+The DarkRoom Assistant, a chat for your Jobs and Sessions (`darkroom assistant`, or the macOS app below),
+looks like this (the screenshots show invented example data):
+
+<p>
+  <img src="images/assistant-confirmation.png" width="100%" alt="DarkRoom Assistant: after explaining why a Job failed, it asks to submit it again; a card shows the command, DarkRoom's preview and the buttons Run and Don't run. Workspaces and recent conversations are listed in the sidebar." />
+</p>
+<p>
+  <img src="images/assistant-figure.png" width="49%" align="top" alt="DarkRoom Assistant showing, inside a reply, a bar chart of the run times of six Jobs, with the failed one in orange." />
+  <img src="images/assistant-settings.png" width="49%" align="top" alt="DarkRoom Assistant settings, General: the model for new chats, Ask before acting for new chats set to Auto, the window style and the setup guide." />
+</p>
+
 ## Install
 
 The files are on the Releases page: `darkroom-linux-amd64` (Linux, 64-bit),
@@ -75,6 +86,17 @@ the quarantine step does not apply to it.
 Windows (SmartScreen), documented behaviour, not tried: it may show "Windows protected your
 PC"; "More info", "Run anyway", or `Unblock-File .\darkroom.exe` in PowerShell. Antivirus
 products may also flag unsigned programs.
+
+## The macOS app
+
+A release that carries `DarkRoom-Assistant-VERSION-arm64.dmg` also has the DarkRoom Assistant as a
+macOS app (Apple silicon only, macOS 13.3 or later; no Intel file). It is listed in `checksums.txt`
+like the programs: check it with `grep ' DarkRoom-Assistant-VERSION-arm64.dmg$' checksums.txt | shasum -a 256 -c -`
+(use the real version). It is **ad-hoc signed only, not signed with an Apple identity or notarised**, so macOS blocks it
+until you remove the download mark, for a file whose checksum you verified. Open the image, drag
+**DarkRoom Assistant** onto **Applications** and run in Terminal
+`xattr -dr com.apple.quarantine "/Applications/DarkRoom Assistant.app"`, or after the first blocked
+attempt choose "Open Anyway" in System Settings > Privacy & Security. The image's own README says more.
 
 ## Quick start
 

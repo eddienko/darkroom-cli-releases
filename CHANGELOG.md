@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.3.0
+
+This release brings the DarkRoom Assistant to the Mac as an app for Apple silicon, and tidies the Assistant page.
+
+- **The DarkRoom Assistant as a Mac app.** The release carries `DarkRoom-Assistant-2.3.0-arm64.dmg` for Macs with Apple
+  silicon (macOS 13.3 or later); it is listed in `checksums.txt`. It is signed ad hoc, not with an Apple identity, and
+  not notarised, so the first open needs the step the releases README describes. There is no build for Intel Macs, Linux
+  or Windows. The app runs the Assistant on your own computer (`--context local`) and still needs your own Claude Code,
+  signed in.
+- **The Assistant page:** the menu under a conversation in the sidebar no longer sticks out of its row or adds a
+  horizontal scrollbar, and long menu items wrap.
+- **The releases page** now shows the three Assistant screenshots, and the Assistant's help and the app's About box no
+  longer say that no desktop app is released.
+- **Inside the Assistant,** the code that knows about Claude Code was reorganised so that another assistant program
+  could be added later. Nothing changes for you: the same chats, files, settings, notices and terms. The page asks the
+  server for some values under new names (they were never stored), so an Assistant page left open from before the
+  update should be reloaded.
+
 ## v2.2.0
 
 This release makes the DarkRoom Assistant safer and easier to start: a setup guide, chats that start locked and are
