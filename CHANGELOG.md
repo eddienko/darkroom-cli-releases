@@ -2,6 +2,119 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.4.0
+
+This release lets the DarkRoom Assistant answer with Codex, your own Codex, as well as with Claude Code. Your chats,
+files, settings, notices and terms stay as they are, and a chat is answered by Claude Code unless you choose Codex. What
+you see change is the setup guide, which names both engines and asks which one new chats use, and the places that
+choose or explain an engine.
+
+- **Appearance.** Settings, General has **Appearance**: **System (default)**, **Light** and **Dark**. System follows the light or dark
+  setting of your computer or browser, also when it changes while the page is open, as before; Light and Dark keep the page in that one
+  whatever the system says, with the browser's own controls and scrollbars, and the figures the assistant draws, in it too. A choice applies at
+  once and is kept in `appearance` in the assistant's directory, so the page is drawn in it from its first paint, with no flash of the other
+  one; the page keeps nothing in the browser. An older `darkroom` ignores the file and follows the system. Forced-colours and
+  contrast settings are unchanged.
+- **Search in the sidebar.** A search box under New chat finds your chats by title, and by the name of the Workspace they are in:
+  anywhere in the sidebar (Favourites, Recents, Workspaces, closed groups too) and also chats of an engine that is not in use, which can only
+  be read. It is case-blind and finds the text anywhere in a title. While the box has text, one list of results takes the place of
+  Favourites and Recents (the title matches first, then those that only match their Workspace's name; a favourite that is in a
+  Workspace is listed once), each with the match marked, the Workspace's name as a note and a star for a favourite; the number of
+  chats is announced to a screen reader once the typing pauses. Clearing the box (its button or Escape) brings the groups back as they were,
+  closed groups closed. Ctrl+K (Cmd+K on a Mac) goes to the box; on a phone a magnifier beside Recents shows it in the drawer;
+  `/search` does the same from the message box. It looks only at titles and Workspace names, not at what is said in the chats, and it asks
+  nothing of the server and stores nothing; going back to 2.3.0 changes nothing.
+- **Slash commands.** Typing `/` as the first character of a message opens a list of commands above the message box: `/new`,
+  `/jobs`, `/export`, `/unlock`, `/model`, `/favourite`, `/rename` and `/search`, each offered only where the button it stands for is.
+  The list is attached to the message box, which stays a plain text field, and its number of commands is announced to a screen reader. A command acts on the page and sends nothing to the model, whichever engine the chat uses. A message that begins with `/`
+  and is no command, such as a path, is sent as typed. Nothing is stored; going back to 2.3.0 changes nothing.
+- **Favourite chats.** A chat's menu has Add to favourites and Remove from favourites. Favourites are listed in a group
+  above Recents, which can be collapsed and is hidden when empty; Delete all conversations deletes them too. Going back to
+  2.3.0 keeps the chats and drops the marks.
+- **Codex is a second engine.** It is the official, unmodified `codex` program, installed by you (version 0.174.0 or later; an older one, a pre-release or a special build is not started) and signed in by you with your own ChatGPT account: open a terminal, run `codex login` and choose Sign in
+  with ChatGPT. The Assistant does not read or copy that sign-in, and a Codex signed in with an API key is not used.
+  It looks for `codex` at `$HOME/bin`, `$HOME/.local/bin` and `/soft/local/bin`, in a Session also at `$HOME/.npm-global/bin`, and in
+  `--context local` on macOS and Linux also at `$HOME/.npm-global/bin`, `/opt/homebrew/bin` (macOS) and `/usr/local/bin` (never on `PATH`), and installs
+  nothing. Codex runs with
+  your own Codex settings, plugins, MCP servers and `AGENTS.md`, plus DarkRoom's tools.
+- **A newer Codex runs, and says so.** A Codex newer than 0.174.0, the version DarkRoom was tested with, runs. At the start of the
+  conversation a notice says which versions, that its approval questions are still asked here, and to update DarkRoom if a card looks
+  wrong or is refused; it lists the experimental features that Codex has turned on, only to say so. An approval request that has a
+  field DarkRoom does not know (one that is not null) is refused (no card, the page names the field, never its value; the reply goes on, unless Codex offered only cancel, which ends it): a newer Codex may add a field that widens
+  what a Run grants. docs/commands.md, Codex, says what this does not guard against.
+- **Codex's own mark.** Where the page shows which engine a chat uses (the rows of Recents, the chat's header, the start line of a new chat, the **New chat with** button and its menu, and the model button in the message box), Codex now has
+  OpenAI's official mark, the Blossom, pure black in the light theme and pure white in the dark one (the system's text colour in forced colours),
+  in place of a plain grey ring.
+- **The setup guide opens once more for everyone.** At 2.4.0 the guide opens from **Welcome** for every user, new or not, so that you see its page for
+  each engine; nothing new has to be accepted, and it can be closed at once. Going back to 2.3.0: it does not know the
+  record this version keeps (`setup`, version `v2`), so it opens its own guide from **Welcome**, which can be closed (closing it saves a `v1` record, and
+  this version then shows its guide once more); nothing else reopens, and the file is not touched until then.
+- **Codex is not used until you choose it.** Without the `codex-use` file Codex is not used, so a Claude Code user is never
+  offered or sent to Codex by default; **Use Codex** (in the setup guide or in Settings, Accounts) is the choice that
+  writes it. Claude Code is unchanged: with no `claude-use` file it is used.
+- **Codex's sign-in is checked.** **Check again** now says whether Codex is signed in with ChatGPT or not, as it does for Claude Code, instead of "not known yet".
+- **Choosing it.** Codex is never the engine for new chats on a fresh install. The setup guide has one page for each
+  engine, with **Use** / **Don't use**; Codex starts as Don't use. Choose the engine for new chats in **Settings,
+  General**, or, for one chat, in the **New chat with** menu on the new-chat screen (shown when two or more engines are
+  used and found). A chat keeps the engine it was started with; start a new chat to use the other one. Codex has its own notice, its own use switch in Settings, Accounts and its own sign-in and install help.
+- **Codex chats have full access only.** There is no DarkRoom only (locked) mode with Codex: the first message of a
+  Codex chat unlocks it, once Codex's notice and the notice of full access are accepted. The page says so.
+- **Commands and file changes ask first.** What your own Codex settings allow runs without asking; anything else is
+  shown as a card in the page, with the exact command or file change, where you choose Run or Don't run. If your Codex
+  settings have no trust entry for the chat's folder, the chat starts with the folder untrusted (the page says nothing).
+  DarkRoom writes nothing to your Codex settings; Codex itself may add a trust entry when it starts in a folder that has
+  none, and if one appears while Codex is being started the chat is stopped, running nothing.
+- **Workspaces with Codex.** A Workspace has to be acknowledged for each engine: acknowledging it for Claude Code does
+  not give Codex the folder. **Confine to this folder** is not available with Codex (Codex's own sandbox decides what
+  it can reach): a Codex chat in a Workspace that has it on is refused, so turn it off for that Workspace, or use No
+  workspace. DarkRoom's own tools for the files of a Workspace folder are not used with Codex.
+- **Codex's models.** The page offers the models Codex lists, and a new chat uses the model chosen in Settings, else the one Codex marks as its default; once a
+  chat has started, the list can be your account's own. When Codex gives no list there is no model menu and Codex uses the model
+  your own Codex is set to use.
+- **What Codex does not have here.** DarkRoom's figure skills are not given to Codex, so its figures may look different. A network request from Codex is
+  declined without a card. Whether Codex is signed in is shown by Check again, and else learned from the first message. The page says each of
+  these where it matters.
+- **Options.** `darkroom assistant --help` names `--engine NAME` (offer one engine only) and describes Codex when the
+  build includes it; `GET api/state` and the conversation lists carry the engines only when there are two.
+- **Earlier Codex chats.** The Codex chats that an earlier test version saved stay read only: they can be read,
+  exported and deleted, and are never continued.
+- **Going back to 2.3.0 is safe.** 2.3.0 on the same assistant directory lists a Codex chat as read only and never
+  rewrites it, opens its own setup guide once (see above) and leaves Workspaces as they were. Delete all removes conversations
+  only. Codex keeps its own copy of a chat under `~/.codex/sessions/`, which Delete does not remove.
+- **Start page.** Under the message box there is now **Work in a folder**, which opens the New Workspace window; a
+  Workspace made there is the one your next new chat starts in, with that Workspace's defaults (as when you pick it in the sidebar). Recents no longer marks unlocked chats with a padlock;
+  the padlock in the message box still says it.
+- **An output image from a Job** no longer has a **⋯** menu. Open the image at full size: it now has two tabs,
+  **Image** (the image, with Fit and Actual size) and **How this was made** (what DarkRoom says of the Job, as the
+  dialog showed it, with the link to the Job's page). The tabs follow the keyboard (Left and Right, Home and End), and
+  the view opens on **Image** each time. An image with no Job has no tabs.
+  Output images no longer have a frame or border. The full-size view closes when another conversation is shown, and stays open when the same conversation is drawn again.
+- **Jobs in this chat.** A **Jobs** button in the top bar (shown once the chat has made a Job) opens a panel beside the
+  conversation, or a full-screen view on a phone, with the Jobs this chat made, oldest first, workflow runs included. Each
+  is a compact card: its state in words, what the assistant said it was for (the whole card opens a long text), the workflow,
+  when it ran and for how long, and **Open**; a failed Job has **Why did Job N fail?**, which only fills the message box. A line between two Jobs shows
+  that one's input is in the other's output folder, and a Job of another chat that one took input from is shown dashed. While the
+  panel is open and the tab is seen it updates every few seconds. It only reads: it asks DarkRoom through the Assistant,
+  never the model, and changes nothing. When there are more Jobs than are shown, a line under the heading says so ("Showing 20 of
+  45 Jobs of this chat"); when all are shown there is no such text (the button carries the count).
+- **Submissions left, in the Jobs panel.** When you are signed in as an assistant that may submit, the footer of the Jobs panel says
+  how many Jobs and Sessions it may still submit this hour ("26 of 30 submissions left this hour", with a thin bar of the same), a
+  limit that is yours across all chats; with none left it says when one more fits ("No submissions left; one more fits at 10:20").
+  DarkRoom says it (`get_capabilities`); the line is left out when it does not (another kind of sign-in, an account that may not
+  submit, a failed read) and never shows an error. It is read only while the panel is open and the tab is seen, kept 30 seconds and
+  read again after a reply ends; it is said aloud only when none is left and when one is again. The panel's read-only tool set gained
+  `get_capabilities` for it.
+- **A Job's purpose starts with a short label.** The assistant is now asked to begin the purpose it gives a Job or Session with a
+  short label of what it does ("Stitch the 4 tiles into one mosaic image"), then, if useful, one sentence on why, so the Jobs panel
+  and DarkRoom's staff views read well. Nothing else about the purpose changed (plain text, at most 1000 characters, in the assistant's own
+  words, nothing confidential).
+- **A setting for the engine's mark beside each chat.** With more than one engine in use, Settings, General has **Show the
+  engine's mark beside each chat** (on by default). Off, the rows of Recents lose the mark; the engine is still in the row's name for
+  a screen reader (there is no tooltip), and nothing else changes. It is kept in `engine-mark` in the assistant's directory, which an
+  older `darkroom` ignores.
+- **A figure file** (a PNG or JPEG the assistant names in an unlocked chat) is drawn again when you open the conversation; it failed with an error and showed nothing.
+- **A long chat keeps your place when its column changes width.** Opening the Jobs panel beside the chat, collapsing or showing the sidebar, or resizing the window no longer throws a chat you were reading at its end into the middle: at the end it stays at the end, and higher up the message you were reading stays where it was. The column changes width only when the window is too narrow for its full width, and whenever it does your place is kept; scrolling yourself is never undone.
+
 ## v2.3.0
 
 This release brings the DarkRoom Assistant to the Mac as an app for Apple silicon, and tidies the Assistant page.

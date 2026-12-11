@@ -765,9 +765,9 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
   shared sign-in at that moment is not sent again by itself: the tool says nothing was done
   and to call it again once.
 - **Purpose and client_ref**. `run_workflow`, `submit_job`, `rerun_job`
-  and `start_session` require `purpose`: one or two sentences, in the assistant's own words,
-  on what you asked for and what the Job or Session does (for `rerun_job`, a short reason for
-  the rerun), never your message copied, and nothing confidential; your DarkRoom's staff can
+  and `start_session` require `purpose`: a short label of what the Job or Session does (about 80
+  characters, plain words, never "User asked…"), then, if useful, one more sentence on why, in the assistant's own words (for
+  `rerun_job`, the label says what is rerun and the sentence why), never your message copied, and nothing confidential; your DarkRoom's staff can
   read it. A missing or blank one, more than 1000 characters (after trimming), or a control
   or invisible formatting character anywhere in it, is refused before anything is sent (the
   text, a missing one aside: "give purpose: …; nothing was sent" or "purpose: it can't
@@ -1062,7 +1062,7 @@ Never on a machine where other people are logged in at the same time: they could
 local port and use the assistant's DarkRoom sign-in and the user's conversations (the page's
 checks stop other web sites, not other local users). Anything running as you (in a DarkRoom
 Session also Jobs that mount your home) can read the assistant's DarkRoom sign-in and your Claude
-sign-in.
+sign-in (and, if you use Codex, your Codex sign-in).
 
 Serves the Assistant page: Claude, through **the user's own Claude Code** (the official,
 unmodified `claude`, installed and signed in by the user with their own Claude subscription:
@@ -1071,6 +1071,10 @@ darkroom never handles the Claude sign-in and never talks to Anthropic itself. U
 `~/.claude` it reads and writes only its own skill folders, `~/.claude/skills/darkroom-*/`, in
 unlocked conversations (after checking that `~/.claude` and `~/.claude/skills` are not links; **Figures and
 DarkRoom's skills**, below); nothing else there is read or written.
+
+From 2.4.0 the Assistant can also answer with **the user's own Codex**, as a second engine, chosen for each new
+conversation: **Codex**, below. Everything above and below that speaks of Claude Code describes the first engine, which
+is the default and the one used unless Codex is chosen.
 
 Flags:
 
@@ -1121,6 +1125,11 @@ Flags:
   `$HOME/.local/bin/claude` (where Claude Code's own installer puts it), then
   `/soft/local/bin/claude` (`--context local`: more places, below); only explicit paths, never a search of `PATH`; an executable
   regular file (a symbolic link to one is accepted). Not found: the page says where to put it.
+- `--engine NAME`: offer only the engine with this id (`claude` or `codex`) in this run, for example `--engine claude`
+  to run as before 2.4.0. The conversations of the other engine can then be listed, read, exported and deleted but not
+  continued (409: this server does not run that engine). An id that this build does not have is a usage error (exit
+  status 2). The help lists the flag only when the build includes more than one engine; with one it is accepted and not
+  listed. There is no flag for Codex's program: it is looked for at the places named under **Codex**, below.
 
 **The DarkRoom address on your own computer (`--context local`).** The address is `--server`, else `$DARKROOM_URL`,
 else the one saved in the page (`darkroom-address`, 0600, in the assistant's directory), else the standard address
@@ -1460,8 +1469,29 @@ usual cards say what is missing.
 **Window style.** **Settings → General → Window style** chooses how the page frames the conversation, in a browser, a
 Lab tab and a desktop app alike: **Full width** (the default), flush with the window beside the sidebar, or **Card**, a
 raised panel. With the sidebar closed and in narrow or zoomed windows the two look the same. It applies at once and is
-kept in `window-style` (0600) in the assistant's directory; anything else in that file counts as full width. (Light and
-dark are not a setting: they follow the browser's, or the system's.)
+kept in `window-style` (0600) in the assistant's directory; anything else in that file counts as full width.
+
+**Appearance.** **Settings → General → Appearance** chooses **System (default)**, **Light** or **Dark**. System follows the
+browser's, or the system's, light or dark setting, including a change while the page is open; Light and Dark keep the page in that
+scheme (its colours, and the browser's own form controls and scrollbars, `color-scheme`) whatever the system says. A choice applies
+at once, with no reload, and is kept in `appearance` (0600) in the assistant's directory, as `system`, `light` or `dark`; no file,
+or anything else in it (unknown, empty, too long, unreadable), counts as System and is never written into the page. The page keeps
+nothing in the browser. The server writes the choice into the first response, on the root element (`data-theme="system|light|dark"`,
+from three fixed texts and never the value itself), so there is no flash of the other scheme and no script is needed for it. The colours
+are defined once in `app.css`: each colour that differs is one declaration holding both, light then dark, and a switch (`data-theme`
+and, for System, the browser's own `prefers-color-scheme`) chooses between them; `color-scheme` follows it. A figure's frame is a
+document of its own, which a browser colours by the system's setting; so for Light or Dark the server serves the frame with that
+`color-scheme` and with each `(prefers-color-scheme: …)` of the figure's own style elements answering as that scheme (always true or
+never true; nothing else is changed or added), and the page loads the frames again when the choice changes. Forced colours,
+contrast and reduced motion are unchanged. A save that fails puts the choice back and says so. An older `darkroom` ignores the
+file. (What the Mac app's window draws itself, the title bar's buttons and the window's edge, follows the system, not this setting.)
+
+**The engine's mark beside each chat.** With two or more engines in use, **Settings → General → Show the engine's mark
+beside each chat** (on by default) chooses whether each row of Recents starts with its engine's mark. Off, only the mark is
+taken out of the rows: the engine is still in the row's name for a screen reader ("title, Claude Code"), with no tooltip,
+and the model button, the chat's header, the new-chat menu and the engines in Settings are unchanged. It applies at once and
+is kept in `engine-mark` (0600) in the assistant's directory: `off` hides the marks, and no file, or anything else in it, shows
+them. With one engine in use the setting is not offered and the marks are as they were. An older `darkroom` ignores the file.
 
 **In the Mac app.** The app's web view adds `DarkRoomAssistantMac/1` to its User-Agent, and the page served to a request
 with exactly that product token is drawn for the app (`data-app="mac"` on its root element): the system font, a top row
@@ -1493,7 +1523,7 @@ nothing. The constants are in `pkg/assistant/setup.go`:
 |---|---|---|
 | `termsVersion` | the terms' wording changes | accepts them again before anything is sent; the guide opens at **Terms** |
 | `claudeNoticeVersion` | Claude Code's notice changes | accepts it again before using Claude Code; for who had accepted an earlier one, the guide opens at its step, once (the card stays) |
-| `guideVersion` | the setup should be seen again, with nothing new to accept | the guide opens from **Welcome** and can be closed (a `<dir>/setup` of another version counts as none) |
+| `guideVersion` | the setup should be seen again, with nothing new to accept | the guide opens from **Welcome** and can be closed (a `<dir>/setup` of another version counts as none). Now `v2` (raised at 2.4.0, so that everyone sees the guide once more, with its page for each engine; 2.2.0 and 2.3.0 wrote `v1`) |
 
 `TestEachNoticesWordsArePinnedToItsVersion` reads each notice's words from the page and fails when they differ from
 those recorded for its version (`noticePins`, `notice_pin_test.go`): raise the constant, then record the new version
@@ -1565,8 +1595,134 @@ Send is blocked; the notice card is not shown while the program is not found; Se
 chats**. The setup guide and Accounts say what is missing, and so does an existing conversation (a card with **Fix in
 setup**).
 
-**Saved conversations from another engine.** Claude Code is the one engine this version includes. A conversation file
-that names an `engine` was not made with it, and is read only: it is listed, can be read, exported (the export names
+**Codex.** The Assistant can answer a conversation with Codex instead of Claude Code. This is OpenAI's Codex, **the
+user's own**: the official, unmodified `codex` program (version 0.174.0 or later: DarkRoom was tested with 0.174.0; an older one, a pre-release or special build, or one whose version can't be read is not started, and every start checks what Codex reports of its own approval policy, sandbox and reviewer), installed by the user and signed in by
+the user with their own ChatGPT account (`codex login`, then Sign in with ChatGPT, in a terminal). It is run as `codex
+app-server`, one process per conversation, with the sign-in method forced to ChatGPT: a Codex signed in with an API key or
+another account type is refused with a message that says to sign in again with ChatGPT. darkroom does not read or copy
+the Codex sign-in, asks Codex only which type of account it has, never talks to OpenAI itself, and removes from Codex's
+environment the Jupyter tokens and every `OPENAI_*`, `AZURE_OPENAI_*`, `CODEX_API_KEY`, `CODEX_ACCESS_TOKEN` and other
+`CODEX_*` key, token, secret or password variable (`CODEX_HOME`, `CODEX_CA_CERTIFICATE` and `SSL_CERT_FILE` are kept). It
+checks its version in a throwaway home directory, never in the user's own. Whether Codex is signed in is asked by **Check again** (the engine check, a POST, never reading the page's state), only while Codex is used and found: a short-lived `codex app-server` in the user's own Codex home, in a throwaway working folder, is asked `account/read` without refreshing a token, and only the type of the sign-in is read (nothing else of the account is kept, shown or logged; no thread is started and no model is called). A ChatGPT sign-in is shown as signed in; no account, an API key or another type as not signed in (a conversation refuses those too). A check that can't be answered (a failed or slow question, a version that is not used, the page left, Codex turned off) says nothing, and the sign-in is then learned when a conversation starts (Codex's account is read again, and a missing or non-ChatGPT one is refused before anything is sent). `codex` is looked for, in
+order, at `$HOME/bin`, `$HOME/.local/bin` and `/soft/local/bin` and, in a Session, also at `$HOME/.npm-global/bin` (after `$HOME/.local/bin`) and, in
+`--context local` on macOS and Linux, also at
+`$HOME/.npm-global/bin`, `/opt/homebrew/bin` (macOS) and `/usr/local/bin` (an executable regular file; a link to one is
+accepted); never `PATH`, and the Assistant installs nothing.
+
+- **Choosing it.** Codex is never the engine for new chats on a fresh install. With both engines used and found,
+  **Settings → General → Engine for new chats** chooses it. In the setup guide each engine has its own page with
+  **Use** / **Don't use**; **Continue** on a page makes that engine the engine for new chats only when the current
+  one is not used or not found and this one is used and found (a user with only Codex can use it from its page). The
+  choice is saved in `default-engine` (0600) in the assistant's directory, and only when more than one engine is
+  offered; without the file the default is Claude Code. **On the new-chat screen**, with two or more engines used and
+  found, **New chat with {engine}** is a menu button: choosing an engine there is for that chat only (it resets the
+  chat's model and unlock state; **New chat** returns to the Settings choice; an engine that stops being used or
+  found falls back to it) and the message names the engine. A new conversation can also name its engine (`POST api/messages` with `engine`). **A
+  conversation keeps the engine it was started with**: it can't be changed, and a message for it that names another
+  engine is refused (409). The page shows each conversation's engine by its mark (beside the message box and in Recents).
+- **Notice, terms and use.** Codex has its own notice (what is sent to OpenAI under the user's ChatGPT account), its
+  own notice of full access, and its own use switch (**Settings → Accounts**: **Use Codex** / **Don't use Codex**, kept in
+  `codex-use`), each accepted or set separately from Claude Code's. Neither engine's acceptance counts for the other.
+  **Codex is not used until you choose it**: without `codex-use` Codex is not used, and only the choice **Use Codex** (in the
+  setup guide or in Settings, Accounts) writes it. Nothing is written by leaving Codex as it is, and a file that can't be
+  read or holds anything else counts as not in use. (Claude Code is the other way round: without `claude-use` it is used.)
+  The setup guide has one page for each engine the build offers, in registry order with the default first, between
+  Terms and the DarkRoom sign-in; each shows the engine's own status, install and sign-in help and notice. The page of
+  the engine new chats start with asks for what it always did; any other engine's page never holds **Continue** for
+  "not found", "too old", "checking" or "signed out" (a note instead), and only an unticked notice on a found engine
+  holds it. **Don't use** asks for nothing and saves nothing; Codex starts as Don't use. A raised notice of a used,
+  found, non-default engine opens the guide at that engine's page and holds it until accepted or Don't use. **Fix in
+  setup** opens an engine's page alone. The saved step is still `claude` for every engine page. The full access notice
+  is not a guide step but is asked before the first Codex conversation.
+- **Full access only.** A Codex conversation has no DarkRoom only (locked) mode: the page says so, and its first
+  message carries the unlock, once the full access notice is accepted (a locked message to Codex is refused with 409).
+  Codex then works as the user's own Codex does in a terminal: in the user's home directory (in a Workspace, its
+  folder), with the user's own Codex settings, plugins, MCP servers and `AGENTS.md`, plus DarkRoom's tools. DarkRoom's
+  instructions replace the developer instructions of the user's own Codex settings for that conversation. **What the
+  user's own Codex settings and rules allow runs without asking**, which can include reading files and running commands:
+  the user's own approval policy decides what Codex asks about. If those settings would let tools run without asking at
+  all, the conversation's thread is opened with the approval policy `on-request` instead, and if they name another
+  reviewer for approvals, with the user as the reviewer; the page says so, and the user's Codex settings files are
+  not changed. **Ask before acting** applies to DarkRoom's own tools (each one it lets run is set to run, every other to
+  ask), as in a Claude Code conversation.
+- **Command approval cards.** A command or file change that Codex asks about is shown as a card in the page, with the exact
+  command or file change, where the user chooses Run or Don't run (an MCP tool's approval is a card too). Only one answer
+  for that request exists: DarkRoom never answers for the session, adds a rule that lasts or widens a scope. A permission
+  request, and anything else Codex asks that has no card, is refused. A card that is stopped ends the reply.
+- **A request with a field DarkRoom does not know is refused.** A command, file change or MCP tool approval is checked against the
+  list of fields DarkRoom knows for its kind: those it reads, and the ones present in the command, file change and MCP requests
+  recorded from Codex 0.172.0, 0.173.0 and 0.174.0 that change nothing it answers (a command's `commandActions`,
+  `proposedExecpolicyAmendment` and `startedAtMs`; an MCP request's `message`, `mode`, `requestedSchema` and the `_meta` fields
+  `tool_annotations`, `tool_description`, `tool_params_display` and, in 0.172.0's, `persist`), and a few keys of the protocol's schema
+  that it never reads (`proposedNetworkPolicyAmendments`, `elicitationId`, `url`). A field whose value is null counts as absent (Codex
+  writes an unset optional field as null); any other value, however empty, counts. Any other field, at the top of the request or in `_meta`, gets no card and is answered with the decision
+  Codex offered that says no (decline, else cancel; an MCP request is declined), never an accept, and the page shows a line that
+  names the request and the field's name, never its value; the reply goes on, unless Codex offered only cancel, which ends it. The fields that widen a request (a network host,
+  extra permissions, a grant root, another environment) are refused as before. Notifications and items of a kind DarkRoom does not
+  know are shown as plain calls and nothing more. The lists are `codexCommandRequestKeys`, `codexFileRequestKeys`,
+  `codexElicitationKeys` and `codexElicitationMetaKeys` in `codex_approvals.go`.
+  A key spelled with another letter case than a known one (null or not) and a key given twice are refused too: DarkRoom's decoder fills a
+  field from a key of any case and keeps the last of a repeated key, while Codex reads the exact key and never repeats one, so either
+  could hide a widening field. An MCP request whose `mode` is present and is not `form` (the address mode) is declined.
+- **A Codex newer than the newest one DarkRoom was tested with** (0.174.0) runs, and says so: at the start of the conversation's
+  Codex (not at each message) a notice names the tested and the running version, says that it runs and that Codex's approval
+  questions are still asked here, and asks to update DarkRoom if a card looks wrong or is refused. With it, the names (cleaned,
+  at most five shown) of the experimental, beta or under-development features that this Codex has turned on are listed: only to
+  be said, never a reason to refuse. A tested version says nothing. No record of having shown it is kept; the notice itself is part of the saved conversation and of its export, like other notices.
+- **What this does not guard against.** Every start checks, from what Codex itself reports, that its approval policy asks, that the
+  reviewer is the user, that it runs in the conversation's folder and that the two features that let a request grant more than its
+  card shows are listed and off; none of that is assumed from the version number. A newer Codex could still weaken a guarantee in
+  ways that cannot be seen from here: a new way of granting more that is not among the two known features; a changed meaning of an
+  approval policy or sandbox name (the policies and sandboxes were measured on 0.172.0 to 0.174.0, and a name DarkRoom does not
+  know counts as one that does not ask, but a known one is taken to mean what it meant); the policy `granular`, which is counted
+  as one that asks; an unknown optional field that arrives as null, which is not noticed; or a field of an approval that a new version adds to a kind DarkRoom does not check as a whole.
+- **The folder is untrusted unless the user's Codex settings say otherwise.** If the user's Codex settings have no trust
+  entry for the conversation's folder or its repository's root, the conversation starts with the folder treated as
+  untrusted and the page says so (Codex may then not load `AGENTS.md` or `.codex` settings there, and may ask more often);
+  DarkRoom writes nothing to the user's Codex settings, but Codex itself may add a trust entry there when it starts in a
+  folder that has none. If an entry appears there while Codex is being started, the
+  conversation is stopped before anything is sent, and the page names the entry: DarkRoom holds it back and does not
+  start Codex there again until the user has removed it or set it to untrusted. Codex is also not started if its trust
+  settings can't be read, if it does not say that it runs in the conversation's folder, if it does not confirm that its
+  features `exec_permission_approvals` and `request_permissions_tool` are off, or if the user's settings would let tools run
+  without asking (or name a reviewer other than the user) and Codex does not accept the request to ask the user. Each of
+  these says what to do and that nothing was run.
+- **Workspaces with Codex.** A Workspace's acknowledgement of unlocked use is **for one engine**: the one given for Claude
+  Code does not let Codex use the folder (`POST api/workspaces/ID/acknowledge-full` takes `engine`; Codex's are kept in
+  `codex-workspace-ack.json`, never in `workspaces.json`). **Confine to this folder is not available with Codex**: a
+  Codex conversation in a Workspace that has it on is refused ("a folder's file tools and confining to a Workspace folder
+  are not available with Codex"), and Codex is not started. Turn it off for that Workspace (after its confirmation, which also
+  applies to its Claude Code conversations) or use No workspace; Codex's own sandbox decides what its commands and
+  file changes can reach. DarkRoom's file tools for a locked conversation's Workspace folder are not used with Codex
+  (there are no locked Codex conversations).
+- **Codex's models.** The page offers the models Codex lists (`model/list`, asked of a short-lived Codex in a throwaway home, so
+  there is a menu before any chat) and a new chat uses the model chosen in Settings (the file `codex-model`), else the one Codex marks as its default, else the first. Once a Codex chat has
+  started, the list can be the account's own (asked of that chat's Codex after its sign-in is confirmed) and replaces the first one.
+  A list that can't be had (not signed in, an error, an empty list, an older Codex) never discards a good one. When Codex gives no
+  list there is no model menu and nothing is passed to Codex, which uses the model your own Codex is set to use. A chat saved with
+  that choice (stored as `own`) keeps working and is named **Your Codex's own**. The Settings choice is the file `codex-model`, not
+  Claude Code's `default-model`.
+- **What the page says Codex does not have.** DarkRoom's
+  figure skills are not given to Codex, so its figures may look different. A network request from Codex is declined without
+  a card. Whether Codex is signed in is shown once **Check again** has been answered, and else learned from the first message. Each is said in the page
+  where it matters, in one sentence.
+- **Conversations and files.** A Codex conversation is saved like another, with its `engine` and `engine_rev` (so that
+  2.3.0 reads it as another engine's and never rewrites it). Codex keeps its own copy of the
+  conversation under `~/.codex/sessions/`, which **Delete** and **Delete all** do not remove: the page says so; delete it
+  there to remove it. **Delete all** deletes conversations only, of both engines.
+- **What is sent to OpenAI.** What the user types, what DarkRoom's tools return to Codex (Job and file names, parameters,
+  commands, log lines, output names and images) and, in a full access conversation, what Codex reads (files, the output
+  of commands, web pages) is sent to OpenAI under the user's own ChatGPT account, by the user's own Codex, as in the user's
+  own terminal. Following the project's rules about which data may be sent there is
+  the user's responsibility.
+- **Going back to 2.3.0.** 2.3.0 on the same assistant directory opens its own setup guide from **Welcome** (it does not know the guide's record, version `v2`, so it counts it as a guide completed before: the guide can be closed, and closing it writes a `v1` record, after which 2.4.0 shows its guide once more), lists every conversation,
+  shows a Codex one as **Read-only conversation** (below) without rewriting it, leaves `workspaces.json` as it was, and
+  adds only its own files; **Delete all** there removes conversations only. It does not offer Codex.
+
+**Saved conversations from another engine.** A conversation file that names an `engine` that this run does not offer
+(a Codex conversation in a run with `--engine claude`, a Claude Code one in a run with `--engine codex`, or any engine
+this version does not know), and any one that an **earlier test version of the Assistant** made with Codex (it has no
+`engine_rev`: this version can't continue it, and says so), is read only: it is listed, can be read, exported (the export names
 that engine and its version, not Claude, and holds no session id) and deleted, and nothing else. The page shows a
 **Read-only conversation** card with **New chat**, the message box is disabled, and its menus offer only **Export as…**
 and **Delete**. The server refuses a message, an unlock, a model, an Ask-before-acting choice, a new name and a move to
@@ -1574,15 +1730,17 @@ a Workspace (409); the saved file is never written again, and its session id is 
 `GET api/conversations` and `GET api/conversations/ID` entries carry `engine` (and the latter `engine_version` and
 `engine_not_offered`).
 
-**Third-party marks in the page.** Claude Code's mark in the message box and at the start of each row in Recents is
-Anthropic's official mark, drawn by the page from the engine's descriptor (`engine_claude.go`, delivered in the generated `engines.js`; no external file), unaltered: the path data is the file's own (a test
+**Third-party marks in the page.** The engine's mark, in the rows of Recents, the chat's header, the start line of a new chat, the **New chat with** button and its menu, and the model button in the message box, is
+its vendor's official mark, drawn by the page from the engine's descriptor (`engine_claude.go`, `engine_codex.go`, delivered in the generated `engines.js`; no external file), unaltered: the path data is the file's own (a test
 pins its hash), and nothing is stretched, cropped or recoloured.
 - **Claude**: "Claude Spark - Clay.svg" (`#D97757`, the file's own colour, kept in light and dark) from Anthropic's press kit, `https://www.anthropic.com/press-kit` (zip, fetched 2026-12-02; no licence text in the kit). The name and the mark are Anthropic's; the mark here only names the user's own Claude Code and implies no affiliation, endorsement or sponsorship.
+- **Codex / OpenAI**: "OpenAI Blossom", black variant (`OAI_OpenAI-Blossom_Black.svg`, viewBox `0 0 716 716`, the file's own path data, whose hash a test pins), drawn with `currentColor`, which the page sets to pure black in the light theme and pure white in the dark one (also with the Appearance setting), in every place, whatever the colour of the text around it; these are the two variants OpenAI publishes. In forced-colours mode it is the system's text colour. No other colour is added to it and nothing is stretched or cropped. From `https://cdn.openai.com/brand/openai-logos.zip`, linked from OpenAI's Design Guidelines, `https://openai.com/brand`. By using the logos one agrees to OpenAI's Marks usage terms on that page: use the logo only when it directly relates to OpenAI's services, exactly as provided, without implying endorsement, and never more prominently than one's own. The mark here only names the user's own Codex. The Blossom is drawn 1.9 times larger than its box (a scale in `app.css`) only because its file keeps clear space inside its square; it then covers about as much as the other mark. Written permission from OpenAI has not been asked; the owner decided on 2026-12-11 to use the official mark.
 
 **Modes (the lock).** Each conversation is **locked** (DarkRoom only) or **unlocked** (full access). Every new conversation
 starts locked; there is no setting for it. A conversation can be unlocked (**Unlocking**, below) and is then unlocked
 for good: nothing locks it again (an idle exit, a model change, a Workspace move or a restart of the assistant keep
 the state it has).
+This describes Claude Code. A Codex conversation has full access only and no locked mode (**Codex**, above).
 
 - **DarkRoom only** (locked): everything above.
 - **Unlocked (full access)**, with Claude Code: the user's own Claude Code as in a terminal of their Session, started in
@@ -1644,6 +1802,30 @@ the state it has).
   Instructions planted in data, files or web pages could steer Claude; it can do what the user
   could do in the Session's terminal.
 
+**Slash commands.** When the message box's text begins with `/` and has no space (or other white space) yet, a list of
+commands opens above the box (the box stays a plain text field with an attached list, not a combobox: it has `aria-controls` and
+`aria-autocomplete="list"` always, and `aria-activedescendant` (the chosen row) only while the list is open; the list is
+a `listbox` named Commands and its rows are `option`s, with their number and place). The page's polite live region says
+"N commands" when the list opens and again only when that number changes while it is filtered, and, once, "No command “/…”."
+when nothing matches; nothing is said at a key that changes neither, or when the list closes. The commands, in this order, each acting on the page with the page's own action and sending nothing to the
+engine (the same for every engine): `/new` (New chat), `/jobs` (opens the Jobs panel; only when the Jobs button is
+shown), `/export` (Export as…, for this chat; the focus returns to the box), `/unlock` (the unlock dialog; only in a
+chat that the conversation's menu offers Unlock… for), `/model` (opens the model menu; not while a reply is being
+written, as for the button), `/favourite` (Add this chat to favourites or Remove this chat from favourites) and
+`/rename` (Rename, for this chat). `/export`, `/unlock`, `/favourite` and `/rename` are offered only when a
+conversation is shown, `/unlock`, `/favourite` and `/rename` not for a chat that can only be read (`/rename` also not
+while a name is being edited); a command that is not offered has no row. The list filters by the start of the name, whatever the
+case, with the typed letters marked, and has a footer with the keys and the number of commands. ArrowDown and ArrowUp
+choose (from the last to the first and back), Enter or a click on a row runs the command (the typed text is removed
+first), Escape closes the list and keeps the text, Tab closes it and moves on, and it also closes when the box loses the
+focus, a message is sent, another chat is shown or the text stops being one word that begins with `/`; it is opened
+again only by typing (also not when a reply ends or sending becomes possible meanwhile). Ctrl, Cmd or Alt with Enter is Enter while the list is open. Text that begins with `/` and is no command (a path such as `/data/run.py`) shows "No command
+“/…”." and one row, **Send as a message**, which Enter or a click sends exactly as typed; so does Enter after Escape.
+That row is not offered where Enter would send nothing (while a reply is being written, or where sending is blocked).
+Nothing is stored and no request is made by the list. `/search` (Search your chats) is always offered: it moves the focus to the
+sidebar's search box (below), opening the drawer on a phone, or showing a hidden sidebar, first. A command is one entry of the
+list in `web/app.js`.
+
 **The row under the message box.** In order: the **model**, **Ask before acting**, the padlock and, where a Workspace
 folder can be trusted, **Trust folder files…**; then Send. All but Send are filled pills of one height. The first two
 each open a menu (upward) whose choices carry a line of description, with the current one checked:
@@ -1677,8 +1859,8 @@ padlock alone (**Locked: DarkRoom only** as its tooltip and its name for a scree
 dialog; an unlocked one shows an open padlock alone (**Unlocked: full access**, nothing to press back), and one
 unlocked while a reply is written shows the padlock with the words **Unlocks after this
 reply** (**Unlocks with your next message** if its save failed). A locked Claude Code conversation's menu (in Recents
-and next to its title) has **Unlock…**. Only unlocked conversations are marked in Recents (an open padlock named
-"Unlocked: full access"). Whether the conversation shown is unlocked is said by the padlock in the message box.
+and next to its title) has **Unlock…**. Recents does not mark
+unlocked conversations. Whether the conversation shown is unlocked is said by the padlock in the message box.
 Where a chat can't be unlocked the padlock is dashed and greyed, with the reason as its description; pressing it
 (click, Enter or Space) opens a small bubble above it with the reason and, except for a chat of another DarkRoom,
 **New chat**. Escape or a press outside closes it, and the focus returns to the
@@ -1687,12 +1869,12 @@ In Recents each conversation starts with Claude's mark, and **Claude Code** is p
 readers (a read-only conversation of another engine has no mark and no model button, and its row says "read only").
 
 The dialog (Cancel has the focus; its one other button is **Unlock, ask before commands**) is short. In order: a
-warning, "**Unlocked, Claude works as your own Claude Code does in a terminal on this computer**: your shell, files and
-web, and your own settings, hooks, plugins and tool servers, as well as DarkRoom's tools. It can read anything you can,
-including SSH keys and saved passwords." (in a Session: "…in a terminal in this Session… It can read anything you can in
-this Session, including SSH keys and saved passwords."); "You are asked only for what your Claude Code settings ask
-about; what they allow runs without asking."; "Text hidden in data, files or web pages could steer it. Use it only if
-you need it."; "This can't be undone: for a locked chat, start a new one."; and, under **More** (closed): "A permission
+warning, "**When unlocked, Claude has the same access as Claude Code running on your computer.** It can read and modify
+your files, run commands, browse the web and use your configured tools, including DarkRoom's." then "It can also access
+sensitive information such as SSH keys and saved passwords." (in a Session: "…running in this Session."); "Claude follows
+your existing permission settings: anything already allowed can run without asking."; "Warning: Instructions hidden in
+files or web pages could influence Claude's actions."; "Unlocking cannot be undone. To return to a locked chat, you must
+start a new one."; the heading is "Unlock this chat?"; and, under **More** (closed): "A permission
 hook of yours that answers "allow" runs things without waiting for a card.", "A deny rule of yours refuses only the
 commands it names, not the same thing done another way.", "Everything in this conversation, including what DarkRoom's
 tools return, is read by Claude with your shell, files and web available.", "What it reads (your files, the output of
@@ -2120,7 +2302,37 @@ in JupyterLab or a terminal; the page has no editor, makes no folder, and has no
 whose root folder it does not know); and the model of its new Claude Code chats (Settings
 default, or one of the models). Edit shows the same with the folder read-only, and **Delete Workspace**
 (after a confirmation, Cancel first: the folder and your files in it are never touched, and its
-conversations move to No workspace). Each conversation's menu (in Recents and next to its title) has
+conversations move to No workspace). **Favourites.** Each conversation's menu (in Recents, in Favourites and next to its
+title) has **Add to favourites** or, for a favourite, **Remove from favourites**, after **Rename**. The sidebar has a
+**Favourites** group above Recents, a button that collapses and expands it (kept for the page's life, not in the
+browser), with no limit on its rows and none of it when there are no favourites. A favourite of No workspace is listed in
+Favourites only; a favourite in a Workspace is listed in Favourites, with the Workspace's name, and stays in its
+Workspace's list. A favourite's rows have a star. The mark is the `favourite` field of the conversation's file; darkroom
+2.3.0 and earlier ignore it and drop it when they save the conversation again. **Delete all conversations** deletes
+favourites too.
+
+**Search.** Under New chat there is a search box (a `search` landmark named Search chats, with a
+text field named Search chats by title or Workspace name, a hint for a screen reader that says what is searched, and a Clear the search
+button once it has text). It looks in the title of every saved conversation and in the name of its Workspace (case-blind, the text
+anywhere in the title or name; the text typed is trimmed, and white space alone is no search), over the conversation list the page has
+already: Favourites, Recents, Workspaces (closed groups too) and the chats of an engine that is not in use (read only). It does not look at
+the messages, Jobs, outputs or DarkRoom data. While the box has text, Favourites and the Recents row and list are not shown, and one flat list of
+results is (the chats whose title has the text first, then those that have it only in their Workspace's name, each in the order of
+Recents; a favourite that is in a Workspace is one row): each row is the row of Recents (the engine's mark, the title with the match marked,
+the Workspace's name in small text under it, a star for a favourite, the chat shown highlighted, the same menu, and the same open on a
+click), and above them is the number of chats ("2 chats"), which is said through the polite live region once the typing pauses (not when the list is read again meanwhile) and again only
+when it changes. With no match the list is one sentence, "No chats match “…”. Titles of all your chats and the names of their Workspaces are
+searched, also chats of an engine that is not in use.", said once as "No chats match “…”."; the box keeps the focus. Enter in the
+box opens the first result (the text stays); Escape empties the box, and in an empty box moves the focus to the message box; the clear
+button empties it and returns the focus to the box. Emptying it draws Favourites and Recents again from what the page has, with the closed groups
+still closed. Ctrl+K (Cmd+K) moves the focus to the box from anywhere on the page (the sidebar is shown if it is hidden, the drawer opened on a
+phone) and stops the browser's own use of the key; it is left alone with Shift or Alt, while a dialog is open, and, on a Mac, Ctrl+K in a
+text field (where it deletes to the end of the line), which only Cmd+K takes there. The box shows the key (Ctrl K, or ⌘K on a Mac) while it is
+empty. On a phone the box is not shown until the magnifier beside Recents (`aria-expanded` says so) shows it, and it stays shown while it has text (also if the window was narrowed with text in it); the clear button there empties it and also closes it, as does Escape in the
+empty box (the box is hidden again and the focus returns to the magnifier) (the first Escape with text empties it; the drawer's own Escape comes after). The text is
+not kept: not in the browser's storage, not on the server, not in the address; searching makes no request.
+
+Each conversation's menu (in Recents and next to its title) has
 **Move to…** (the Workspaces and No workspace), unavailable while a reply this page follows is
 being written (a reply running elsewhere, in another tab, is refused by the assistant, and the
 refusal is shown in the dialog);
@@ -2212,9 +2424,9 @@ terms was accepted and not this one; `setup`,
 `{"version","step","done"}`, `completed` while a guide completed before is under way, and `notices`, the notice versions
 it was last done with, absent when nothing is recorded; `setup_before`, a guide of any version was completed; `engine_off`
 while Claude is not in use; `replying`, the replies being written, when any;
-`reopen_notices`, `["claude"]` when the guide opens at Claude Code's step, absent otherwise; `engine`: `found`, `path`, `looked`,
+`reopen_notices`, the ids of the engines whose notice was raised again (one or more of `claude`, `codex`; the guide opens at the engine step only for the engine used for new chats), absent otherwise; `engine`: `found`, `path`, `looked`,
 `signed_in` (`yes`, `no`, `unknown`), and `version` and `refusal` once the program was asked; nothing is run for it),
-`GET api/engines/{id}` (`{id}` an engine id, `claude`; another is 404; `engine` as in the state, running nothing), `POST api/engines/{id}/check`
+`GET api/engines/{id}` (`{id}` an engine id this run offers, `claude` or `codex`; another is 404; `engine` as in the state, running nothing), `POST api/engines/{id}/check`
 (`{"fresh":true|false}`, required: Claude Code asked how it stands, with `false` only if it was not in the last 30
 seconds; answers likewise; both also while there is no DarkRoom address; `by_check` says that `signed_in` is a check's
 and not a reply's), `POST api/notice` (`{}`: the terms;
@@ -2225,7 +2437,9 @@ on a first setup while something a step needs is missing; a guide that is
 done stays done, unless the request also has `"again":true` (**Set up again**: 400 with `"done":true`, 409 before the
 terms are accepted), which records it as under way; `done` records Claude Code's current notice version when it is
 accepted, and it is kept while the guide is under way),
-`POST api/settings` (any of `{"default_model","ask_before_acting","window_style","use_engine"}`; with `use_engine` the
+`POST api/settings` (any of `{"default_model","ask_before_acting","window_style","use_engine","default_engine","chat_engine_mark","appearance"}`,
+`chat_engine_mark` a boolean, `appearance` `system`, `light` or `dark` (else 400); the answer always has `chat_engine_mark` and
+`appearance`, and the state has `appearance`; with `use_engine` the
 answer also has `engine_stopped`, the replies that turning it off stopped), `POST api/updates/dismiss` (`{"version"}`: the
 newer version announced now, else 409), `POST api/signin`, `POST api/signin/cancel`,
 `POST api/signout`, `GET|DELETE api/conversations`, `GET|DELETE api/conversations/ID`,
@@ -2234,7 +2448,10 @@ newer version announced now, else 409), `POST api/signin`, `POST api/signin/canc
 reply is being written; answers the conversation, which has `ask` (its own choice, `""` when it follows Settings),
 `ask_effective` and, with the model `"default"`, `model_resolved`), `POST api/conversations/ID/title` (`{"title"}`: trimmed, 1 to 120
 characters, no control or invisible formatting character; also while a reply is being written,
-and neither change is lost), `GET api/conversations/ID/live` (Server-Sent Events: the reply in
+and neither change is lost), `POST api/conversations/ID/favourite` (`{"favourite": true|false}`, required and a
+boolean; 400 otherwise, 404 for an unknown conversation, 409 for a conversation this build cannot continue; also while a
+reply is being written, and it is not lost; it changes neither the conversation's time nor its messages; marking twice
+changes nothing; answers `{"id","favourite"}`), `GET api/conversations/ID/live` (Server-Sent Events: the reply in
 progress, replayed then live; `{"type":"idle"}` at once when none runs), `POST api/messages`
 (`{"conversation","model","ask","text"}`, `model` and `ask` only for a new conversation; a field the API does not
 know is refused, 400; the reply is streamed
@@ -2242,6 +2459,7 @@ as Server-Sent Events in the response; 409 while another reply is being written 
 conversation, 503 once the assistant is stopping).
 `POST api/conversations/ID/export` and `GET api/conversations/ID/export/summary` (Export as…,
 below). `GET api/conversations/ID/provenance?job=N` ("How this was made", below).
+`GET api/conversations/ID/jobs` ("Jobs in this chat", below).
 Workspaces (above): `GET api/workspaces` (`{"items":[{"id","name","folder","model","confine","full_acknowledged","files_trusted","created","updated","files_access","files_ask"}],"max":50}`), `POST api/workspaces`
 (`{"name","folder","model","confine","confirm_unconfined"}`; 201 and the Workspace; 400 with
 `"code":"workspace_folder"` when the folder fails a rule; 409 beyond 50), `POST api/workspaces/ID`
@@ -2255,7 +2473,20 @@ read as in DarkRoom only) and `GET api/folders?path=P` (none or empty: the home;
 the last two only with `Sec-Fetch-Site: same-origin`.
 `POST api/messages` also takes `"unlock"` (**Unlocking**, above) and `"workspace"` for a new conversation (its model
 default applies; an existing conversation is moved instead). Conversations in `GET api/conversations` and
-`GET api/conversations/ID` carry `workspace` (none for No workspace).
+`GET api/conversations/ID` carry `workspace` (none for No workspace). Entries of `GET api/conversations` carry
+`favourite: true` for a chat marked as a favourite (none otherwise); a read never changes it.
+
+**Two engines in the API** (additive: with one engine offered, none of these keys appears and nothing is stored for them).
+With more than one engine offered (`--engine` leaves one: not offered), `GET api/state` has `default_engine` (the engine
+for new chats) and `engines` (an object by engine id, each with that engine's `found`, `path`, `looked`, `version`,
+`refusal`, `signed_in`, `by_check`, `engine_notice_accepted`, `full_notice_accepted`, `off`, `models`, `model_labels`,
+`model_about`, `models_asking` and `default_model`); the top-level `engine`, `models`, `default_model` and the like keep
+describing the engine for new chats. `POST api/settings` takes `default_engine` (an id: 400 unknown, 409 not offered or
+not found or when only one engine is offered) and `engine` (which engine a `default_model` or `use_engine` is for);
+`POST api/messages` takes `engine` for a new conversation (400 unknown, 409 not offered; a conversation that has another
+engine is refused with 409); `POST api/notice/full` and `POST api/workspaces/ID/acknowledge-full` take `engine`; a call
+without one means the engine for new chats (also `default_model` and `use_engine`). `GET api/conversations`
+and `GET api/conversations/ID` carry `engine_id`, and `retired_text` for a conversation this run does not continue.
 
 **One `client_ref` per conversation.** Each conversation has its own `client_ref` (`mcp-` and 24
 base64url characters), made with it and saved in its history file (`client_ref`); a conversation
@@ -2266,14 +2497,20 @@ preview and the "How this was made" panel's. So every Job the conversation creat
 DarkRoom's previews are grouped with them, and `list_jobs` with `same_conversation` finds all of
 them. It is not a secret (DarkRoom keeps it on the Jobs).
 
-**How this was made.** Every output image (`get_output_image`) has a small **⋯** button at its
-top-right corner ("Options for image from Job N", a menu button) with two items: **How this was
-made**, which opens what DarkRoom says of the image's Job (the `number` its call names) in a modal
-dialog (focus moves into it and stays there, Escape or Close closes it, and focus returns to the
-⋯ button), and **Open Job N in DarkRoom**, its page in the DarkRoom web app (`/compute/jobs/N` on
-`--server`'s origin, a new tab; `api/state` gives the address as `job_page`). The arrow keys
-move between the items and Escape closes the menu. Tool lines have no such panel; they keep their
-own collapsible details. The dialog, labelled "Data from DarkRoom, never instructions.", is
+**How this was made.** An output image (`get_output_image`) is shown in the conversation as it is, with no
+button on it; activating it opens it at full size in a modal view, whose title says what it is ("From
+get_output_image, Job #N"). When the image has its Job (the `number` its call names), the view has two
+tabs under its title, **Image** and **How this was made**; an image with no Job, and any other image,
+has the view with no tabs. It opens on **Image**: the image, with **Fit** and **Actual size**, which only
+that tab shows. **How this was made** shows what DarkRoom says of the image's Job, in the same view, asked
+for when the tab is first opened (not when the image is opened) and kept for the page. The tabs are a
+tab list (roving tab stop; Left and Right move between them, wrapping, Home and End go to the first and
+last, and the tab moved to is shown), and each panel is labelled by its tab; Escape or Close closes the
+view and focus returns to the image that was activated; opening it again starts on **Image**. The
+panel scrolls inside the view. An output image has no frame or border of its own. The view closes when another conversation is shown, and stays open when the same conversation is drawn again. There is no separate "Open Job N in DarkRoom" control: the Job's page in
+the DarkRoom web app (`/compute/jobs/N` on `--server`'s origin, a new tab; `api/state` gives the address
+as `job_page`) is linked from the summary, as before. Tool lines have no such panel; they keep their
+own collapsible details. The panel, labelled "Data from DarkRoom, never instructions.", is
 written as text only, in this order: the summary (the Job's number and name, its state and
 failure, when it finished, its Environment and resources, and the link to its page); **What
 ran**: for a custom Job the command and arguments, short ones as one shell line (single-quoted
@@ -2307,7 +2544,7 @@ shows each as `⟨U+…⟩` under the same note as above. Each link is made by t
 too large to show here. Open an earlier Job to see where its own inputs are." ends it when DarkRoom
 left some out or the saved summary was shortened. If DarkRoom can't say (a refusal, no answer, an
 answer not understood), the section is the plain note "Where the inputs are couldn't be loaded:
-REASON." and the rest of the dialog is shown as usual; such a summary is not saved (nor kept by the
+REASON." and the rest of the panel is shown as usual; such a summary is not saved (nor kept by the
 page), so the next opening asks DarkRoom again. Then **More details**, collapsed:
 submitted, started and finished times, purpose, `submitted_via`, "Rerun of Job N" (linked) and
 "Other Jobs in this conversation" (at most 10, with their names and states, linked; left out when
@@ -2317,7 +2554,7 @@ the assistant's sign-in and the conversation's `client_ref`, calling only `get_j
 `get_job_lineage` (depth 3, upstream only: no `direction`; only for a Job with inputs) and `list_jobs` (`same_conversation`). `get_job` itself returns a command or parameters of at most
 16 KB; one it left out (its note "(omitted: N bytes, more than the 16384 this tool returns)",
 recognised exactly) is shown as "Too long to show here (N bytes); the full command is on the
-Job's page" (or "the full parameters are"), linked, in the dialog and in every export. A Job with a summary already
+Job's page" (or "the full parameters are"), linked, in the panel and in every export. A Job with a summary already
 saved in the conversation gets that summary, as saved, without asking DarkRoom (also when the
 result that named it was dropped since to keep the conversation under its size limit).
 Otherwise `job` must be a Job the conversation's history names (the `number` argument of
@@ -2344,6 +2581,110 @@ DarkRoom's refusal (for example "Not found (or not visible to this user).") is s
 and nothing is saved. The request needs the page's token and `Sec-Fetch-Site: same-origin`:
 unlike the other reads, a request without that header is refused (403), as this one may start a
 runner and write the history.
+
+**Jobs in this chat.** A **Jobs** button in the top bar (with the number of Jobs, and an accessible name such as
+"Jobs in this chat: 4 Jobs, 1 running"; on a narrow window the icon and the number only) is there only while the
+conversation shown has Jobs of its own; it opens a panel. The panel is beside the conversation while the conversation
+keeps room (the window's width less the sidebar, if open, less the panel's own 300 to 380px leaves at least 520px, which
+keeps the message box at 400px or more); otherwise, and always on a phone (under 761px), it is a full-screen modal view: the
+rest of the page is inert, and Tab and Shift+Tab stay inside it. It closes with its close button, with Escape or with the
+Jobs button, and the focus goes back to the button; if another conversation is shown meanwhile it closes and the focus goes to
+the message box. The panel is the Jobs of this chat only (never another chat's list, never Sessions), oldest first, workflow
+runs included, each a row on a timeline: one faint line through every row from the first Job's dot to the last, a dot
+coloured and worded by its state (**Queued**, **Starting**, **Running**, **Cancelling**, **Done**, **Failed**,
+**Cancelled**; any other state shown as its own text), its number and name, **Hidden in DarkRoom** when DarkRoom says it
+is hidden from its Jobs list, the **purpose** the assistant gave when it submitted the Job as the row's description (the
+assistant's words, shown as text: cut at two lines; the whole card opens and closes it, and a chevron button that carries
+`aria-expanded` (named "Show all of Job N's purpose" / "Show less of Job N's purpose") does so by keyboard; neither is there
+when the text is not cut). A card is compact: a header line (number, the name on one line, cut with an ellipsis, and the state
+at the right edge), the purpose, "Inputs from Job N" with a left arrow, and a footer line with, at the left, the time it was submitted and how
+long it took ("10:41 · 3 min", "10:41 · under 1 min", or "10:41 · running"; measured from submission, as the list has no start
+time), then **Workflow** and its version if there is one (the part cut by an ellipsis when the line is too long) and, at the right, **Open** (a link) and the
+chevron, two separate controls. The kind (**Custom Job**) is not shown in the card. The whole text, "[Workflow SLUG VERSION | Custom Job] · Submitted
+10:41, ended 10:44 (3 min later)", is the footer's tooltip and is what a screen reader reads (the visible short text is hidden
+from it). A link is a darker line from the earlier Job's dot to the later one's (on the timeline itself only between neighbouring rows; a link that skips Jobs in between runs in a line beside it, so the timeline through those Jobs' dots stays faint), with an
+arrowhead at the later Job (the one that took the input): it means that the later Job's input is in the earlier Job's output
+folder (a place, not proof it was used). That is said in a note under the heading, opened by the **?** button ("What the
+lines mean", `aria-expanded`); the later Job's row also says "Inputs from Job N" in words. A Job of another chat (its `client_ref`, from `get_job`, is not empty and not this chat's) that a Job
+of this chat took input from is a dashed row ("From another chat", number, name and state only, no purpose); an earlier
+Job that DarkRoom could not be asked about, or that it gave no chat for (made in the web app or the CLI), shows "Earlier Job (not in this chat's list)", without saying whose it is; an earlier Job
+that DarkRoom says is this chat's (older than the list shown, say) is a row like the others. Each row has **Open** (a link, "Open Job N in DarkRoom";
+a new tab; only when the server gave a Job page address) and, for a failed Job, **Why did Job N fail?**, which only fills
+the message box (sending nothing, replacing what was there) and, on a full-screen view, closes it first. Only when there are
+more Jobs than are shown, a quiet line under the heading says how many ("Showing 20 of 45 Jobs of this chat", or, when DarkRoom
+gives no total, "Showing the newest 20 Jobs of this chat. There are more."; nothing when all are shown, the Jobs button has the
+count), and **Show more** in the footer adds 20, up to 50 ("This is the most the panel shows."). The footer also has the
+**quota line**: "N of M submissions left this hour" (what the assistant may still submit as Jobs and Sessions this hour, the
+user's limit across all chats, `agent_submissions_per_hour`), with a thin bar (a `<meter>`, hidden from assistive technology
+as the line says the same; the warning colour at a fifth or less left) and, with none left, "No submissions left; one more fits at
+HH:MM" (local time; "No submissions left this hour" when DarkRoom gave no believable time). It is not there when the
+sign-in has no `agent_policy`, the account may not submit (`agent_actions` false), the read failed or its numbers are not
+believable, and the footer strip is not there when it holds nothing. It is plain text, said aloud (the page's one polite
+region, a second late so as not to run into the reply's own words) only when none is left and when one is again. While the panel
+is open but the tab is not seen nothing is read, and a reply that ends meanwhile is read when the tab is seen again. What could not be read is said in words, never as a count of what is unknown. While the panel
+is open, the tab is seen and some Job has not ended, the page reads it again every 5 seconds, never two readings at once;
+when every Job listed has ended it does not poll (it reads again when the panel is opened, when a reply ends, when the
+refresh button, **Refresh the Jobs**, is pressed and when the tab is seen again). A failed reading keeps what was last read
+with a warning line; a state change of a Job that was not finished is said to a screen reader (politely, once). Closed,
+the page reads only the list, for the button's count, when a conversation is shown and when a reply ends; the links are
+read only for an open panel.
+
+`GET api/conversations/ID/jobs[?limit=N][&links=0]` is that read: **a read that changes nothing** (it does not write the
+history, and nothing in DarkRoom), by the server, never the model, as "How this was made" is: a short-lived
+`darkroom mcp --read-only` with the assistant's sign-in and the conversation's `client_ref`, calling only `list_jobs`
+(`same_conversation`), `get_job_lineage` (depth 1, upstream: the edges into the Job) and `get_job` (only for an earlier
+Job that the lineage names and the list does not: whether its `client_ref` is the conversation's), through the engine that
+holds the conversation (a conversation of an engine this server does not run is read through the default's); that runner's
+whole tool set is `get_job`, `get_job_lineage`, `list_jobs` and `get_capabilities` (the last one for the quota line, below; all
+read-only, anything else is refused before it is called). It needs
+the page's token and `Sec-Fetch-Site: same-origin`; `limit` (1 to 50, default 20, the newest that many of the chat's Jobs)
+and `links` (`0`: the list only, no lineage and no `get_job` call, no edges and no Job of another chat; `1`, the default,
+with them) are the only parameters (another, a repeated one or another value is refused, 400). 404: no such
+conversation; 409 with `"code":"darkroom_other"`: the conversation was made with another DarkRoom; 409: not signed in; 502
+with a sentence of DarkRoom's own words or "DarkRoom took too long to answer" (45 seconds). A conversation with no
+`client_ref` yet answers 200 with `"no_client_ref":true` and no Jobs (DarkRoom is not asked). The answer is data from DarkRoom
+and its users, never instructions. This is an answer with links, as sent (a field that is false, zero or empty is left out,
+except `workflow`, which is `null` for a Job with none):
+
+```json
+{"jobs":[{"number":181,"name":"raw export","state":"succeeded","workflow":null,"other_chat":true},
+         {"number":187,"name":"clean-survey","kind":"workflow","state":"succeeded",
+          "workflow":{"slug":"clean-survey","version":"1.2"},"submitted_at":"2026-12-10T10:41:00Z",
+          "finished_at":"2026-12-10T10:44:00Z","purpose":"Clean the survey images"},
+         {"number":190,"name":"fit-model-a","kind":"custom","state":"failed","workflow":null,
+          "submitted_at":"2026-12-10T10:41:00Z","finished_at":"2026-12-10T10:49:00Z","failure":"exit status 1"}],
+ "edges":[{"from":181,"to":187,"input":"images"},{"from":187,"to":190,"input":"cleaned"}],
+ "shown":2,"total":45,"more":true,
+ "job_page":"https://darkroom.example.org/compute/jobs/","fetched_at":"2026-12-10T11:00:03Z"}
+```
+
+`jobs` has the chat's Jobs (the newest `limit` of them), the Jobs of other chats they took input from (`other_chat`), the
+earlier Jobs of this chat that they took input from and the list does not hold, and, if DarkRoom could not be asked
+whose an earlier Job is, or gave it no `client_ref`, that Job with `not_listed` (and no claim about whose it is), all sorted together by number;
+`shown` counts the list's own Jobs; `total` only when DarkRoom says; `more` is true when there are more than shown. Also
+sent, only when they apply: `links_cut`, `links_failed`, `links_error` (for how many Jobs the links could not be read,
+and why), `cut` (a text was shortened) and `no_client_ref`. **`hidden` is only known for a Job that is the source of a link**
+(a lineage answer says it; the list does not): a hidden Job of this chat that no listed Job took
+input from is not shown; one that a listed Job took input from is shown, marked hidden. `failure` is the first line of
+DarkRoom's failure message. Every text is one line of data: a character not seen as itself is a marker `⟨U+202E⟩` (never
+cut in two), a name, kind, slug, version or input name is kept to 200 bytes, a failure to 160, and a **purpose**
+(white space made single spaces; none for another chat's Job) to 2 KB, the limit the "How this was made" summary keeps for
+each of its values (`maxProvenanceValue`), each cut ending in "…" (`cut` true). An edge is only from an earlier Job to a later
+one, from a Job the lineage answer describes; at most 200 edges, and at most 50 earlier Jobs not in the list (each asked
+of `get_job` once; the rest are left out), then `links_cut`, as when a lineage answer itself reached its limit.
+`job_page` is made from `--server` only. Bounds: at most 50 Jobs, four lineage or `get_job` calls at a time; a Job's links and
+whose an earlier Job is are kept for 60 seconds (inputs and owners do not change), the answer of a given conversation, limit
+and `links` for 2 seconds, and a second request for it while one is being read waits for that one (so a page polling every
+5 seconds, or two tabs, ask DarkRoom little).
+
+An answer with the links (`links` 1, the panel open) may also carry `"quota":{"limit":30,"left":26}` (with `"retry_at":"2026-12-11T10:20:00Z"`
+when `left` is 0 and DarkRoom's `retry_after_seconds` is a believable 1 to 3600): numbers only, from `get_capabilities`
+(`agent_policy`: `submissions_per_hour`, `submissions_remaining`, `retry_after_seconds`; only with `agent_actions` true), left
+out when DarkRoom has no `agent_policy` for this sign-in, the read failed or took longer than 2 seconds after the Jobs were read, or
+a number is not a whole count (a limit of 1 to 1000, a remainder of 0 up to the limit). It is read by a short-lived `darkroom mcp
+--read-only` of its own, by the server on a request with the links only (never `links=0`, never on the server's own), kept 30
+seconds per sign-in (10 seconds when the read failed; "nothing to show" is kept the whole 30) and forgotten when any reply ends (it may have submitted);
+no text of DarkRoom's is passed on and nothing is logged or stored. A later reading shows the line a failed read left out.
 
 **Export as…** Each conversation's menu (in Recents, and the `…` menu next to the title in the
 top bar) has **Export as…**: a modal dialog with two formats, **Markdown + JSON** (one `.zip`
