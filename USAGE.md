@@ -290,6 +290,68 @@ vncviewer localhost:5901                  # in another terminal
 Only the TurboVNC viewer has been tried (with `websocat` as the bridge; this command's
 own use with it has not been tried against a real Session yet).
 
+The Assistant page (`darkroom assistant --context local`) has the same thing as a **Sessions** button: it lists your running Sessions
+that have a desktop, opens one for ONE viewer on a random `127.0.0.1` port for at most 60 seconds, and ends when the viewer leaves.
+It uses the notebook token `darkroom session login` stored (never one from the page), and asks each running Session for its server list
+(a read: nothing is started in the Session until you click Open desktop). See `docs/assistant-design.md`, "The Sessions dialog".
+
+## darkroom session ssh [SESSION] --stdio [flags]
+
+Carries one SSH connection to a running Session over the Hub's own address, so that `ssh`, `scp`,
+`sftp`, `rsync` and VS Code Remote-SSH can reach it. Standard input and output are the SSH byte
+stream, so this is run by `ssh` as its `ProxyCommand` (see `session ssh-config`), not by hand.
+Standard output carries only the stream; every message and error is on standard error. It
+connects to `wss://<the Session's address>/darkroom-ssh/`, found exactly as `session desktop`
+finds the desktop's (running Sessions only; `https` only; the same host rules), and signs that
+request with the notebook token. The token is read as for `session desktop` (`--token-file PATH`,
+else `$DARKROOM_NOTEBOOK_TOKEN`; never a flag value, never printed) and is sent only to the
+Session's own address.
+
+| Flag | |
+| --- | --- |
+| `--stdio` | Required: carry the stream on standard input and output. |
+| `--token-file PATH`, `--url URL` | As for `session desktop`. |
+
+`SESSION` is optional under the rules of `session desktop` (the id in `--url`, else the one running
+Session). Binary WebSocket messages carry the stream both ways. A WebSocket ping is sent every 25
+seconds while idle, so that the proxy in between does not close a quiet connection (the Hub's idle
+limit is not known; `ServerAliveInterval 30` in the printed configuration adds traffic too). When
+standard input ends, the connection is closed cleanly.
+
+Exit status: `0` when ssh finishes or the Session closes the connection normally; `1` for a
+Session that is not running, a refused token (401 or 403), an image without SSH (the route answers
+404: start a new Session with a current image), a refused redirect, a lost connection or an
+abnormal close; `2` for a wrong command line.
+
+A Session accepts only your own user, with a public key listed in `~/.ssh/authorized_keys` there
+(added once, from a JupyterLab terminal; no password, no root).
+
+**What this is for.** A shell in the Session, your code and configuration, and small to
+moderate data (`ssh`, `scp`, `sftp`, `rsync`, VS Code Remote-SSH). **Large transfers are not
+recommended:** everything travels through one WebSocket across the Hub's ingress and proxy (TCP
+inside TCP), `scp` cannot resume, and an idle or overloaded connection can be dropped. If a copy
+is interrupted, `rsync --partial` picks it up again. **Bulk data belongs in object storage** (your
+S3 keys and storage locations). For a few small files, `darkroom session cp` copies through the
+Session's own file service instead. There is no size limit in the command; this is advice, not a rule it enforces.
+
+## darkroom session ssh-config [SESSION] [flags]
+
+Prints (never writes) a block for `~/.ssh/config`: `Host ses_*` (or the one `SESSION`),
+`ProxyCommand darkroom session ssh --stdio %h`, `HostKeyAlias darkroom`, `ServerAliveInterval 30`,
+guidance on `StrictHostKeyChecking`, a note that `HostKeyAlias darkroom` covers every Session and every deployment (if `ssh` reports `REMOTE HOST IDENTIFICATION HAS CHANGED`, which happens when an image falls back to a per-Session key or you use two deployments, run `ssh-keygen -R darkroom`), and the one-time step of adding your public key to
+`~/.ssh/authorized_keys` inside the Session. It reads nothing from DarkRoom and needs no sign-in.
+
+| Flag | |
+| --- | --- |
+| `--user NAME` | The user name to log in as inside the Session (lower case). Default: your DarkRoom user name, lower-cased, as stored when you signed in (offline). If you are not signed in the block holds the marked placeholder `CHANGE-ME-USER-NAME-IN-THE-SESSION`: replace it with the output of `whoami` in a Session terminal. |
+| `--token-file PATH` | Put that file in the `ProxyCommand` (quoted for the shell). Without it `ssh` needs `DARKROOM_NOTEBOOK_TOKEN` in its environment. |
+
+```bash
+darkroom session ssh-config --token-file ~/.darkroom-notebook-token >> ~/.ssh/config
+ssh ses_1a2b3c
+rsync -e ssh --partial -av results/ ses_1a2b3c:results/     # --partial lets an interrupted copy continue
+```
+
 ## darkroom session list [flags]
 
 Lists your Sessions, so that a Session id (`ses_...`) can be found from the command line for
@@ -306,6 +368,35 @@ At most 500 Sessions are fetched (following `next_cursor`); if there are more, `
 printed on stderr. With none, the table is empty, `you have no Sessions` goes to stderr, and
 `--json` writes `[]`. Exit status: 0 (also when there are none); 1 a failure (not signed in,
 DarkRoom unavailable); 2 a wrong command line.
+
+## darkroom session login | rotate | revoke
+
+`login` makes this computer's **notebook token** (a Hub token with the scope `access:servers!user=<you>`, which is what `session cp`,
+`ls`, `rm`, `desktop` and `ssh` send to a Session); `rotate` replaces it with a new one; `revoke` revokes it at DarkRoom and
+deletes the file. They work as `darkroom storage login|rotate|revoke` do (same flags, `--expires-in` and `--json`, exit codes and
+refusals): a terminal is needed, the authenticator code is typed on the terminal (never an argument or the environment), a sign-in
+made by an assistant is refused (`auth.agent_forbidden`), `login` refuses when this computer already has an active token, and a
+login whose answer was lost is recovered by confirming the replacement of the token with the same name. The default, shortest and
+longest lifetime are what DarkRoom answers (`GET /credentials`, `policies.notebook_token`), not a number in the program.
+The token is kept in `notebook-token.json` in the same directory as the sign-in (`~/.darkroom/v2`, or `$DARKROOM_CONFIG_DIR`),
+mode 0600, owned by you, never a link, bound to the DarkRoom and user that made it, and never printed. **It reaches every
+running Session of yours, terminals included**: keep it private.
+
+`session cp`, `ls`, `rm`, `desktop` and `ssh` read the token from `--token-file`, else `$DARKROOM_NOTEBOOK_TOKEN`, else this
+stored file (expired: refused, with advice). Nothing changes when the first two are used.
+
+**The Assistant's Session tools** (`session_ls`, `session_read`, `session_download`, `session_upload` of `darkroom mcp`) use this
+stored token, read again at each call, so `rotate` and `revoke` apply at once. The assistant gives `darkroom mcp` (and nothing
+else) the directory of your own CLI (`DARKROOM_NOTEBOOK_KEY_DIR`) and, only for a chat on your own computer,
+`DARKROOM_MCP_CONTEXT=local`: the tools **refuse everywhere else**, so with `--context session` (the assistant inside a Session) and in
+a `darkroom mcp` run by hand without that variable. **Plainly:** (a) an unlocked chat and a Codex chat can read the token file
+with their own tools (the deny rule that keeps Claude Code's file tools out of your DarkRoom folder covers it in unlocked Claude
+chats, but a shell command or Codex is not stopped, as for the storage key); (b) the token reaches **every** running Session you
+have, terminals included, though these four tools use only the Jupyter file interface (the contents API and `files/`), never a
+terminal, a kernel or anything that runs code; (c) they take any one of your running Sessions, not only ones an assistant started
+(owner decision), found through DarkRoom's own list before the token is sent anywhere, and the token goes only to that Session's
+own https address, never followed to another; (d) `session_ls` and `session_read` may leave the Session out only when exactly one is running (with several, the answer lists them and asks, and no guess is made); `session_download` and `session_upload` REQUIRE the Session's id (the call is refused without it, before anything is sent), so that the approval card always shows which Session: its id, never its name; (e) a Jupyter file upload cannot be exclusive: the name is checked free just before, and a file that
+appears in between is replaced; (f) a file uploaded to a Session can be run later by whatever you start there.
 
 ## darkroom session cp [flags] SOURCE... DEST
 
@@ -747,10 +838,49 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
   token is never sent.
 - **Read tools and tools that act.** The read tools only read, through DarkRoom, as you, and
   are marked read-only (`readOnlyHint`). The tools that act are marked not read-only, and
-  `cancel_job` and `stop_session` destructive (`destructiveHint`). No tool uses this
-  computer's storage key (`darkroom storage login`), and no tool takes or returns a token,
-  key or notebook token.
-- **The tools.** 26 by default. **`--read-only`** serves only 14: the eleven read tools of the
+  `cancel_job` and `stop_session` destructive (`destructiveHint`). `storage_download` and
+  `storage_upload` (below) are not read-only and not destructive. Only `storage_list`,
+  `storage_stat`, `storage_read`, `storage_download` and `storage_upload` use this computer's storage key (`darkroom storage login`,
+  below); no tool takes or returns a token, key or notebook token, and none makes, rotates or
+  revokes a storage key (DarkRoom refuses that to an assistant's sign-in).
+- **The user's object storage, with their own key.** `storage_list`, `storage_stat` and
+  `storage_read` read the user's object storage (list, size, the first bytes of a file) with the
+  S3 key that `darkroom storage login` keeps, read again at every call (so `rotate` and `revoke`
+  take effect at once; nothing is kept or copied). The key is read from `$DARKROOM_STORAGE_KEY_DIR`
+  when it is set (`darkroom assistant` gives it the user's own CLI directory, because its
+  `$DARKROOM_CONFIG_DIR` is the assistant's), else from the configuration directory of the
+  sign-in. It must be bound to this sign-in's DarkRoom and user (as `storage ls` checks) and not
+  expired; otherwise the tool answers one sentence ("ask the human to make one with `darkroom
+  storage login` in a terminal") and sends nothing. The locations are those DarkRoom lists for
+  the user (`GET /storage-locations?kind=object`, as `storage ls`), with `storage ls`'s path,
+  prefix and endpoint checks (a key is never sent to another address). Read-only: list, head
+  and ranged get. What a tool returns is bounded (entries per page, bytes per read, scanned
+  entries, 45 seconds), is labelled untrusted data, and never holds the key's id or secret (they
+  are removed from anything read, and the storage system's own error texts are never passed on).
+  They are served by the full server only: `--read-only` (the Jobs panel's runner and the
+  assistant's other panels) does not list them.
+- **Copying one file to or from the Workspace folder.** `storage_download` (an object to a NEW file) and `storage_upload`
+  (a file to a NEW object) use the same key, read fresh at each call, with the same one-sentence refusals for a missing,
+  expired or foreign key. The local side is **the chat's Workspace folder only**: `darkroom assistant` gives its `darkroom mcp`
+  that folder (resolved) in `DARKROOM_MCP_WORKSPACE` (never the engine's environment; a value of it in your own environment is
+  removed), and `local_path` is resolved against it, symbolic links followed. A path that lands outside it (`..`, an absolute
+  path elsewhere, `~`, a link that leads out) is refused with one sentence, and so is anything inside the folder where the
+  command line keeps your sign-in and key (even if that folder lies inside the Workspace), any name that starts with a dot
+  (`.git`, `.ssh`, `.env`) and `CLAUDE.md` or `AGENTS.md`. With no usable Workspace folder (a chat in no Workspace, or a locked
+  chat whose Workspace files are not trusted) both tools refuse. **Never overwrites, never deletes:** a download refuses an
+  existing local file (and makes no folder); an upload refuses an existing object, a folder of that name, or an object where a
+  folder would have to be (looked up first, as `darkroom storage cp` does: the gateway has no conditional write, so a writer that
+  slips in between the look-up and the upload is not detected). A download is written to a private (0600) temporary file in the
+  destination folder (the finished file keeps mode 0600) and put in place without replacing anything; failure, a cancel or the time limit remove it. An upload that
+  fails or is cancelled aborts its multipart upload. One regular file, at most 256 MB each way, 5 minutes per call (below Codex's own tool timeout, which a test pins) (the CLI's own
+  multipart code, 8-MiB parts, sent one after the other). The result is one short fact (what was copied, bytes, where), never
+  the key, and the storage system's own error texts are never passed on. Because they change something, both are annotated not
+  read-only: the chat's **Ask before acting** setting asks for them like any other tool that acts (the default asks; in a
+  chat set to **never ask**, an upload goes without a card, which the owner accepted knowingly, 2026-12-12), and the card names
+  the action ("Copy a file from your storage into the Workspace folder" / "...from the Workspace folder into your storage") with
+  the location, the path and the Workspace file as the model wrote them (the size is not on the card). `--read-only` and
+  the Jobs panel do not serve them.
+- **The tools.** 31 by default. **`--read-only`** serves only 14: the eleven read tools of the
   first version (`list_storage_locations` to `get_workflow` below), `get_output_image`,
   `wait_for_job` and `get_job_lineage`; no
   other tool is listed, and a call to one is refused as an unknown tool. Use it to keep an
@@ -819,6 +949,15 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
 |---|---|---|
 | `list_storage_locations` | none | your storage locations: id, name, kind, access, status, `compute_path`, `browsable`, `job_outputs_viewable` (passed on only when DarkRoom returns it: `true` where DarkRoom can list and show the outputs Jobs write there), quota and usage; and `default_output_location`: the location saved with `set_default_output_location` for this DarkRoom, or `null` |
 | `list_storage_entries` | `location` (id, id without `loc_`, or exact name), `path`, `cursor`, `limit` (1-200, default 100) | one directory: names, kinds, sizes, modification times, `next_cursor`. Only locations with `browsable` true (object storage the deployment lets DarkRoom list); others are refused with an explanation |
+| `storage_list` | none, or `location` (name, id, or id without `loc_`), `path` (a folder, default the root), `cursor`, `limit` (1-200, default 100) | with none: your object-storage locations (name, access, s3 address, quota and usage, whether a personal key can reach it), and `key_note` (one sentence) when the key can't be used now. With a location: the names, types, sizes and times of what is directly in the folder, paths relative to the location, `next_cursor` (a name given for a file that is no folder describes that one object). Not in `--read-only` |
+| `storage_stat` | `location`, `path` | one object or folder: type, size, modification time and a content type guessed from the name only. Not in `--read-only` |
+| `storage_read` | `location`, `path`, `max_bytes` (1-262144, default 65536) | a text file's first `max_bytes` bytes (`truncated` says there is more); a PNG, JPEG or WebP image up to 8 MB as MCP image content (downscaled as `get_output_image` does); a binary file, or a larger image, gives only its size and type. Labelled untrusted. Not in `--read-only` |
+| `storage_download` | `location`, `path` (the object), `local_path` (a NEW file inside the Workspace folder, in a folder that exists) | copies the object there: `copied` (a sentence), `bytes`, `local_path`. Never replaces a file; at most 256 MB. Not read-only (it may ask first); not in `--read-only`; Workspace folder only |
+| `storage_upload` | `local_path` (a file inside the Workspace folder), `location`, `path` (the NEW object's name) | copies the file there: `copied`, `bytes`. Never replaces an object; no delete; at most 256 MB. Not read-only (it may ask first); not in `--read-only`; Workspace folder only |
+| `session_ls` | `session` (a Session id; may be left out only when exactly one Session is running), `path` (a folder of the Session's home, default the home), `cursor`, `limit` (1-200, default 100) | the names, types, sizes and times of what is directly in the folder, `next_cursor`, and which Session. Read-only. Not in `--read-only`; refuses with `--context session` (below) |
+| `session_read` | `session`, `path`, `max_bytes` (1-262144, default 65536) | a text file's first `max_bytes` bytes, labelled untrusted (a binary file or an image gives its size and type only). Not in `--read-only` |
+| `session_download` | `session` (REQUIRED: the Session's id), `path` (the file in the Session's home), `local_path` (a NEW file inside the Workspace folder) | copies it there: `copied`, `bytes`. Never replaces a file; at most 256 MB. Not read-only (it may ask first); Workspace folder only |
+| `session_upload` | `session` (REQUIRED: the Session's id), `local_path` (a file inside the Workspace folder), `path` (the NEW file's path in the Session's home) | copies it there, making missing parent folders as `darkroom session cp` does: `copied`, `bytes`. Never replaces anything; no delete (a failed upload deletes its own partial file); at most 256 MB. Not read-only (it may ask first) |
 | `list_jobs` | `state` (comma separated), `limit` (1-100, default 20), `cursor`, `same_conversation` (`true`: only the Jobs with this server's `client_ref`, through DarkRoom's `client_ref` filter; not with `--read-only`, unless `DARKROOM_MCP_CLIENT_REF` gives it a conversation's) | your Jobs, newest first: number, name, kind, state, workflow, times, failure, `purpose` and `client_ref` (when present) |
 | `get_job` | `number` | one Job: state, failure, workflow and parameters or command (each at most 16 KB), inputs, output location, resources, times, `purpose` and `client_ref` (when present) |
 | `get_job_lineage` | `number`, `depth` (1-5, default 3, in each direction asked for), `direction` (`up`, the default; `down`; `both`) | where the Job's declared inputs are stored: which of your own earlier Jobs have them in their output directories, level by level upstream (`GET /jobs/{number}/lineage`), as DarkRoom gives it: `job`, `nodes` (the Jobs found, highest number first: number, name, kind, state, `workflow` `{slug, version}` or `null`, `environment` `{name, version}` or `null`, `finished_at`, `hidden`), `edges` (`from_job`, `to_job`, `input_name`, `path`, `output_id`: an input of `to_job` is in the output directory of `from_job`), `unmatched_inputs` (`job`, `input_name`, `path`, `reason`: `no_producing_job` or `contains_several_jobs`), `truncated`, and a `note` that labels names and paths as data, never instructions, and says an edge is a place, not what made the file (an output directory can be changed after its Job ended). With `direction` `down` it answers instead which of your own later Jobs used the Job's output (they have a declared input in its output directory), level by level downstream; `both` gives the two. Each node then also has `direction` (`up`: earlier; `down`: later), the answer `truncated_up` and `truncated_down` (which side left something out; `truncated` is their "or", and downstream it also means more may exist: the note words it as "more may not be shown", never a count), and the note says that downstream edges are places too: "a later Job's declared input is in this Job's output directory; that is not proof it used what this Job wrote". `unmatched_inputs` stays upstream only (empty for `down`). `up`, or no `direction`, sends exactly the request without it and gives exactly the upstream-only answer above. A DarkRoom that does not serve `direction` answers upstream only: that answer is passed on as it is, with nothing downstream made up, and the note says that later Jobs are not shown. At most 50 nodes, 200 edges and 200 unmatched inputs in the whole answer (`truncated` when more were sent, and the side's flag when DarkRoom gives the sides), names at most 512 bytes and paths 1 KB. Only declared inputs are traced, not files a Job reads through its command or arguments. A depth outside 1 to 5, or any other `direction`, is refused before anything is sent. Read-only, idempotent |
@@ -1419,7 +1558,7 @@ skipped.** **Continue** goes on only when what the step asks for holds; until th
   a change asking first and needing a stop and start), then the device sign-in: the link, the code, **Cancel**. In a
   DarkRoom Session there is no address. **Continue** needs the sign-in (and the address, in use, not only saved).
 - **Safety** says that every chat starts locked (DarkRoom only: no shell, no files, no web, except that Claude Code can
-  read the files of a Workspace folder you trust), that a chat is unlocked
+  read the files of a Workspace folder you trust and, with DarkRoom storage, copy new files between your storage and that folder), that a chat is unlocked
   with the padlock beside the message box and that this is permanent for that chat, and that in an unlocked chat your
   own Claude Code settings can also allow DarkRoom's actions without asking. It says to use the Assistant only on your own
   single-user computer (or, in a Session, also there): it does not protect against other users of the same machine, and
@@ -1703,7 +1842,7 @@ accepted); never `PATH`, and the Assistant installs nothing.
   that choice (stored as `own`) keeps working and is named **Your Codex's own**. The Settings choice is the file `codex-model`, not
   Claude Code's `default-model`.
 - **What the page says Codex does not have.** DarkRoom's
-  figure skills are not given to Codex, so its figures may look different. A network request from Codex is declined without
+  skills are not given to Codex, so its figures may look different and **Make a tutorial…** is not offered. A network request from Codex is declined without
   a card. Whether Codex is signed in is shown once **Check again** has been answered, and else learned from the first message. Each is said in the page
   where it matters, in one sentence.
 - **Conversations and files.** A Codex conversation is saved like another, with its `engine` and `engine_rev` (so that
@@ -1735,6 +1874,59 @@ its vendor's official mark, drawn by the page from the engine's descriptor (`eng
 pins its hash), and nothing is stretched, cropped or recoloured.
 - **Claude**: "Claude Spark - Clay.svg" (`#D97757`, the file's own colour, kept in light and dark) from Anthropic's press kit, `https://www.anthropic.com/press-kit` (zip, fetched 2026-12-02; no licence text in the kit). The name and the mark are Anthropic's; the mark here only names the user's own Claude Code and implies no affiliation, endorsement or sponsorship.
 - **Codex / OpenAI**: "OpenAI Blossom", black variant (`OAI_OpenAI-Blossom_Black.svg`, viewBox `0 0 716 716`, the file's own path data, whose hash a test pins), drawn with `currentColor`, which the page sets to pure black in the light theme and pure white in the dark one (also with the Appearance setting), in every place, whatever the colour of the text around it; these are the two variants OpenAI publishes. In forced-colours mode it is the system's text colour. No other colour is added to it and nothing is stretched or cropped. From `https://cdn.openai.com/brand/openai-logos.zip`, linked from OpenAI's Design Guidelines, `https://openai.com/brand`. By using the logos one agrees to OpenAI's Marks usage terms on that page: use the logo only when it directly relates to OpenAI's services, exactly as provided, without implying endorsement, and never more prominently than one's own. The mark here only names the user's own Codex. The Blossom is drawn 1.9 times larger than its box (a scale in `app.css`) only because its file keeps clear space inside its square; it then covers about as much as the other mark. Written permission from OpenAI has not been asked; the owner decided on 2026-12-11 to use the official mark.
+
+**Reading your object storage (the storage key).** The assistant can list, describe and read files in your object storage
+(`storage_list`, `storage_stat` and `storage_read` of `darkroom mcp`), with the S3 key that **you** make with `darkroom storage
+login` in a terminal. It never makes, rotates or revokes a key (DarkRoom refuses that to an assistant's sign-in), there is no
+place in the page to type one, and the key never enters the page, a message, the history or the engine's environment.
+
+- **Whose key, from where.** `darkroom assistant` resolves your own CLI directory once at start (`$DARKROOM_CONFIG_DIR` as you set it,
+  else `~/.darkroom/v2`) and gives it to its `darkroom mcp` alone, in `DARKROOM_STORAGE_KEY_DIR`; `darkroom mcp` reads
+  `object-key.json` there at every call. The engine (Claude Code or Codex) is started without that variable, and a value of it in
+  your own environment is removed. A key made for another DarkRoom or another user, an expired one, or none, is answered in one
+  sentence that says to run `darkroom storage login`; the assistant then sends nothing to the storage.
+- **The engine is kept from your DarkRoom folder.** In an unlocked chat of Claude Code the assistant adds deny rules for reading
+  that folder (which also holds your own sign-in) to the chat's `--settings`: `Read(//folder/**)` for the file tools (also in any
+  case on macOS), and, where the chat runs in Claude Code's sandbox (a confined Workspace chat on your own computer), the folder in
+  the sandbox's `denyRead`, so that shell commands are kept from it too. **Not covered, plainly:** the rules above stop Claude Code's own file tools and, in a confined chat on your own computer, shell
+  commands that read the folder. They do **not** stop an unlocked chat from getting the secret through a shell: (a) in an
+  unlocked chat that is not confined, and in every chat in a DarkRoom Session, which has no sandbox, shell commands run
+  unrestricted and only the file-tool rule applies (`cat` of the file works); (b) `darkroom storage setup aws` and `rclone` write
+  copies of the key outside the folder (`~/.aws/credentials`, the rclone configuration), which no rule here covers; (c) the
+  command line's own commands that print it (`darkroom storage setup env`, `credential-process`) can be run by that shell. An
+  unlocked chat can read your files, as it always could, and says so in its setup text. **Codex has no such rule at all:** no
+  Codex setting denies reading one folder without replacing your own sandbox choice, so DarkRoom does not set one (decision of
+  the owner, 2026-12-12, recorded as ASSISTANT-S3-CODEX-KEY-READ); an unlocked Codex chat can read the folder like any file of
+  yours. The key is never put in what Claude or Codex is sent by DarkRoom, only kept where the command line keeps it.
+  A folder whose name has a character that a rule could read as a pattern (`* ? [ ] ( ) { }` or `\`) can't be written in a rule,
+  so an unlocked Claude Code chat is refused, with a sentence, rather than started unguarded. In the sandbox's `denyRead` the
+  folder is only added when it can be written as a sandbox path (no space, for instance): a `DARKROOM_CONFIG_DIR` that can't is
+  covered there only by the sandbox's default rule for your home folder, which covers the default `~/.darkroom/v2`. Whether the
+  sandbox's `allowRead` of a Workspace folder wins over a `denyRead` for a key folder inside that folder is **unverified**.
+  A locked chat (DarkRoom only) has no shell and none of Claude Code's file tools; in a trusted Workspace it has DarkRoom's
+  `folder_list`, `folder_search` and `folder_read`, which could read the key folder only in the rare case that
+  `DARKROOM_CONFIG_DIR` lies inside that Workspace's folder (a known limitation).
+- **Settings, Accounts** has a **Storage key** line, read-only, from the key file on the server side: found with its expiry date,
+  not found, expired, made for another DarkRoom or user, or unusable; never the key. In `GET api/state` it is `storage_key`
+  `{state: found|none|expired|other|unusable, expires: "YYYY-MM-DD"}`.
+- Not in `darkroom mcp --read-only`: the Jobs panel's runner, the provenance and quota readers never serve or call these tools.
+- **Copying to and from the Workspace folder** (`storage_download`, `storage_upload`; owner decisions of 2026-12-12). Only the chat's Workspace
+  folder, never overwriting, never deleting, and asked for according to the chat's **Ask before acting** setting. **Plainly:** (a) in a chat
+  set to **never ask**, an upload goes without a card; (b) the limits above still apply to what an unlocked chat can do by other
+  means: an **unlocked** chat can read and write your files with its own tools, and a Codex chat can read your DarkRoom folder
+  (the key and the sign-in), so a model that is steered by something it read could still copy a secret into the Workspace folder
+  by those means and then upload it with `storage_upload`, which the Workspace-only rule does not prevent; the protection is the
+  card (in the asking modes) and the key's own reach, not the tool; (c) the Workspace folder holds what the engine or you put in
+  it, and an uploaded file is exactly what is there; (d) a file that is changed while it is uploaded is reported, and the object
+  is left for you to check (nothing is deleted); (e) **a shared location:** text planted in an object, a log or a file the
+  model reads can make it upload a Workspace file to a location where other users can see it (a shared `read_write` location);
+  the card shows the location as the model wrote it and does not mark it as shared (not done: the call carries no such fact), so
+  read the card; (f) **a download can place code that runs later**: a new `conftest.py`, a `*.pth` file, a `GNUmakefile` beside a
+  `Makefile`, a `package.json` or `pyproject.toml`, a script, anything your next command or build picks up. Hidden names, `CLAUDE.md`
+  and `AGENTS.md` (also `.local`/`.override`) are refused, but the list is not a guarantee (the files design says the same); (g) a
+  locked chat whose folder you trusted has these tools too (owner decision 2026-12-12), and a folder trusted under the older wording
+  is asked about again; (h) the copy tools check the Workspace folder, hard links (an upload of a file with several names is refused)
+  and your DarkRoom folder themselves, by name and by identity; unlike the folder tools they do not open the folder as an `os.Root`.
 
 **Modes (the lock).** Each conversation is **locked** (DarkRoom only) or **unlocked** (full access). Every new conversation
 starts locked; there is no setting for it. A conversation can be unlocked (**Unlocking**, below) and is then unlocked
@@ -1823,7 +2015,8 @@ again only by typing (also not when a reply ends or sending becomes possible mea
 “/…”." and one row, **Send as a message**, which Enter or a click sends exactly as typed; so does Enter after Escape.
 That row is not offered where Enter would send nothing (while a reply is being written, or where sending is blocked).
 Nothing is stored and no request is made by the list. `/search` (Search your chats) is always offered: it moves the focus to the
-sidebar's search box (below), opening the drawer on a phone, or showing a hidden sidebar, first. A command is one entry of the
+sidebar's search box (below), opening the drawer on a phone, or showing a hidden sidebar, first. `/tutorial` (Make a tutorial from this chat) is the one command that sends a message: the same fixed request as the menu's Make a tutorial… (see there), offered where that item is available.
+A command is one entry of the
 list in `web/app.js`.
 
 **The row under the message box.** In order: the **model**, **Ask before acting**, the padlock and, where a Workspace
@@ -1880,7 +2073,7 @@ commands it names, not the same thing done another way.", "Everything in this co
 tools return, is read by Claude with your shell, files and web available.", "What it reads (your files, the output of
 commands, web pages) is sent to Anthropic under your own Claude subscription, as in your terminal. Following your
 project's rules about which data may be sent there is your responsibility." and "Before it starts Claude Code for an
-unlocked chat, the Assistant writes DarkRoom's skills (how to draw figures and diagrams) into ~/.claude/skills as
+unlocked chat, the Assistant writes DarkRoom's skills into ~/.claude/skills as
 darkroom-* folders and keeps them up to date, so your own claude in a terminal has them too. A folder of your own with
 the same name is left as it is. Where it can't write them safely (if ~/.claude is a link, say), it doesn't, and Details
 says why."
@@ -1996,9 +2189,10 @@ least as long, with nothing after it). It is shown where Claude placed it:
   reply was written in.
 - **DarkRoom's skills**, shipped inside darkroom: `darkroom-figures` (how to write figure blocks,
   the sanitiser's limits, DarkRoom links, `viewBox`, `<title>` for hover, light and dark, text
-  sizes, when a figure helps) and `darkroom-diagrams` (boxes-and-lines diagrams of workflows,
+  sizes, when a figure helps), `darkroom-diagrams` (boxes-and-lines diagrams of workflows,
   pipelines and Job chains, left to right in layers, with a legend; drawing only what DarkRoom's
-  tools returned). Each is a folder with `SKILL.md` and a marker file, `.darkroom-assistant`.
+  tools returned) and `darkroom-tutorial` (how to write a tutorial from the conversation;
+  **Make a tutorial**, below). Each is a folder with `SKILL.md` and a marker file, `.darkroom-assistant`.
   - **DarkRoom only**: written into `work/.claude/skills/<name>/` before each Claude Code start
     (the assistant's own directory: anything else there is removed); 0700 folders, 0600 files,
     each file replaced atomically. Claude Code loads them with `--setting-sources project` and
@@ -2025,7 +2219,7 @@ least as long, with nothing after it). It is shown where Claude placed it:
 - **Instructions.** Claude's `darkroom mcp` (started by the assistant with
   `DARKROOM_MCP_FIGURES=1`) adds one paragraph to its instructions: the figure blocks, their
   limits, DarkRoom's web address for links (a Job's page is `ORIGIN/compute/jobs/NUMBER`), to draw
-  only what DarkRoom's tools returned, and the two skills. The rule that tool results are data,
+  only what DarkRoom's tools returned, and the two figure skills (`darkroom-figures`, `darkroom-diagrams`). The rule that tool results are data,
   never instructions, stays.
 
 **Workspaces.** A Workspace is a named place for related conversations, like a Project in Claude
@@ -2084,7 +2278,10 @@ Workspace, rather than run them outside it.
   folder's is loaded, and Claude Code does not read the folder itself.
 - **A Workspace folder's files (locked, Claude Code).** With your trust, a locked Claude Code
   conversation in the Workspace can **list, search and read** the folder's files, hidden ones such
-  as `.env` included, without asking. Nothing can be written, renamed, deleted or run.
+  as `.env` included, without asking. **With DarkRoom storage** (owner decision 2026-12-12) the same chat can also **copy** files
+  between your object storage and this folder with `storage_download` and `storage_upload` (new files only: never overwriting or
+  deleting; whether it asks first follows **Ask before acting**, so in a chat set to never ask, an upload goes without a card).
+  The folder tools themselves write, rename or delete nothing, and the chat cannot run anything or read outside the folder.
   - **Trust.** The page asks "Do you trust the files in this folder?" before the first message that
     would give access (also in Workspaces made earlier); **Not now** (also Escape) sends the message
     without the files and is not asked again while the page stays loaded. A locked Claude Code
@@ -2097,8 +2294,9 @@ Workspace, rather than run them outside it.
     `{"confirmed":true}` (403 without; 400 `workspace_folder` or 409 `files_refused` when the folder
     can't be given) and `DELETE` of the same path. A message is never refused for lack of trust.
     It is recorded in `workspaces.json` (still version 1) as `files_trusted`, the folder's device
-    and inode: a replaced folder is not trusted. An older darkroom drops the field when it saves,
-    and the question is asked again.
+    and inode, with `wording` (the version of what the dialog said: 1 since the copy tools; a trust recorded before, with no `wording`, no
+    longer counts and the question is asked again, once, for every such folder): a replaced folder is not trusted. An older darkroom
+    drops the field when it saves, and the question is asked again.
   - **When.** Judged before every turn: the folder passes the folder rules, is the trusted
     directory and, on macOS, is not your `~/Library` or inside it (by identity). Not in unlocked
     conversations, outside a Workspace, or after moving out. Withdrawing the trust, deleting the
@@ -2106,7 +2304,8 @@ Workspace, rather than run them outside it.
     made to the folder outside the page is seen within about a second), denies its waiting cards,
     and the next message starts Claude Code again.
   - **How.** One more local MCP server, `darkroom-folder` (`darkroom assistant files-server --root
-    FOLDER --identity DEV:INO`, hidden), is the only thing given the folder: Claude Code's working
+    FOLDER --identity DEV:INO`, hidden), is the only thing given the folder for reading (for copying, `darkroom mcp` is given it in `DARKROOM_MCP_WORKSPACE`, see **Reading your
+    object storage**): Claude Code's working
     directory stays `work/`, its built-in tools stay off, and `--allowedTools` and the
     `system/init` check name exactly `folder_list`, `folder_search` and `folder_read` besides
     DarkRoom's. The server opens the folder as an `os.Root`: `..` and links leading outside are
@@ -2685,6 +2884,72 @@ a number is not a whole count (a limit of 1 to 1000, a remainder of 0 up to the 
 --read-only` of its own, by the server on a request with the links only (never `links=0`, never on the server's own), kept 30
 seconds per sign-in (10 seconds when the read failed; "nothing to show" is kept the whole 30) and forgotten when any reply ends (it may have submitted);
 no text of DarkRoom's is passed on and nothing is logged or stored. A later reading shows the line a failed read left out.
+
+**Make a tutorial…** The `…` menu next to the title in the top bar has **Make a tutorial…**, after
+**Export as…**. It sends one fixed message, "Write a tutorial from this conversation, as the
+darkroom-tutorial skill describes.", in the same conversation, as an ordinary message of yours (it is in the
+history; it goes through the same checks, cards and limits as one you type, including the question about
+reading a Workspace folder's files). The rules for the tutorial are the skill's, `darkroom-tutorial`
+(`pkg/assistant/skills/darkroom-tutorial/SKILL.md`); the request carries none. The skill asks for one
+Markdown document, a worked example of what the conversation did and found, in one fenced block with a
+one-line note after it: only what the conversation shows, no tool called, what identifies a person, a
+project or a place replaced, and a "Check before you publish" list. The block is fenced with four backticks
+and the info string `darkroom-tutorial`; an image the conversation showed is written as an image line,
+`![alt text](<image: job JOB | output NAME | page N>)` (the Job number and `output` exactly as in the
+`get_output_image` call that produced it; ` | page N` optional, page 0 and 1 are the same page), a picture of the
+page as `[screenshot: …]` and a figure as `[figure: …]` (placeholders: figures are not in the download). Publishing is not done by the
+Assistant. The item is there for a conversation that can be written to on an engine that has DarkRoom's skills
+(not with Codex, which has none; a read-only conversation has none either). It is available when a message could be sent now (the same
+conditions as the message box: not blocked, not shown elsewhere, no reply being written, an engine that can send) and
+the conversation has a reply; otherwise it stays in the menu, unavailable, with the reason. It works in a
+conversation that is DarkRoom only (the skill is loaded without asking there). In an unlocked conversation
+Claude Code's own permission rules decide whether loading a skill is asked first (a card, as for any
+other tool). The skill's text can't be tested without a model: what a tutorial contains is for the person who publishes it to check.
+
+**Download tutorial (.zip).** Beside each `darkroom-tutorial` block of a reply (a block that is still ordinary code on the page, with the
+same text; there is no per-block Copy), under it, a **Download tutorial (.zip)** button, named "Download tutorial (.zip), tutorial block N"
+(N counts the tutorial blocks of the conversation, in order), reached with Tab and used with Enter or Space; the file is saved as `TITLE tutorial.zip`
+through the same blob download as **Export as…**, and "Downloaded: NAME" (or "Not downloaded: the reason") is said next to the button and announced. The
+button is not offered while the reply is being written, for a block that was not closed, or after a reply that a limit
+stopped (tool-call or time limit: the block may be unfinished); it is offered in a read-only conversation and one of another engine, as export is.
+`POST api/conversations/{id}/tutorial` with `{"block":N}` (N from 1; nothing else is read from the page) has the page's token, Origin,
+`Sec-Fetch-Site`, JSON content type and address checks of every other change, builds the file **from the saved history only**, and
+answers an attachment (`application/zip`, `Content-Disposition` with `TITLE-tutorial.zip` made as the export names its files, `Cache-Control: no-store`,
+`X-Content-Type-Options: nosniff`). It refuses (409) while a reply is being written in that conversation, a block that was not closed and a reply
+stopped by a limit; 404 for an unknown conversation or block; 413 for a block over 256 KB. The zip holds exactly `tutorial.md` and `images/NN.ext`
+(NN from 01; `.png` or `.jpg` from the image's own first bytes): no name comes from the model.
+
+`tutorial.md` is the block's text as the model wrote it, after the export's own scrubber (the Assistant's folder and the engine's session id),
+with two changes: its image lines, and the part the program adds at the end. Line ends (CR, CRLF, NEL, LS, PS) are first made `\n`, and every leading byte order mark is dropped. **The model's text contains no HTML, no image, no Vue interpolation, no attribute block and no front-matter code**, whatever its fences,
+lists, quotes, HTML blocks or line endings, because it is made text line by line without trusting any reading of its layout: every `<` is written `&lt;`; **every `{` is written `&#123;`** (a docs
+build reads a `{...}` after a word, a heading, a list item, a link, a table cell, a code span or on a line of its own as the attributes of an element, and a Vue directive in it runs when the
+page is built; a backslash before the brace is not enough, because an address in the text takes the backslash in), and two of them are never next to each other (`&#123; &#123;`); an entity written as one
+(`&lt;`, `&#123;`) is shown as written (`&amp;lt;`); every `![` is `!\[`; every run of three or more colons has a backslash between them (`:\:\:`), so no line opens a `:::` container;
+and the label of a code block (the text after its opening fence, which a docs build writes into the page unescaped) is kept only when it is a plain word (letters, digits, `_`, `+`, `.`, `-`, up to 30); another label is removed, or the fence is escaped, and flagged. All of this is done on every line, inside fenced code and code
+spans too. HTML the model meant to write (a tag, a comment, a script, `<img>`) therefore shows as text, and example code with `![`, `<`, `{` or `:::` shows a
+backslash, `&lt;`, `&#123;` or an extra space. **Front matter is rewritten, not passed on** (a docs build can run code from it, for example `---js`): it is recognised only when the first line
+is exactly `---` (trailing spaces or tabs allowed) and a later line is exactly `---`; then only the keys `title`, `summary`, `type`, `status` and `date` are kept (the first of
+each), each as `key: "value"` with the value made text and written as one double-quoted string, and every other line is emptied (so line numbers stay) and flagged
+("front matter line removed: key `X`"). A first line that begins `---` but is not such a block (`---js`, `--- js`, `----`, or one never closed) is made text with a
+backslash and flagged. Links, emphasis, lists, tables and other Markdown formatting in the model's text are not touched and stay live; only the address forms listed below are
+flagged. The only image is a line (at most three spaces of indentation) that is exactly
+`![alt text](<image: job JOB | output NAME | page N>)` and nothing else, with no bracket, backslash or backtick in the alt text (the alt text is made text
+like the rest). Such a line is resolved against **this conversation's** `get_output_image` results only (that tool, with a Job number; never another tool, a folder tool or another
+conversation), by Job, output and page written exactly as in the call, and packed as `![alt text](images/NN.ext)` when it is a PNG or JPEG by its first
+bytes; the same bytes under two references are one file. If it does not resolve (no match, not held any more because of the saved history's
+size limit, two different images for the same reference so none is used, not a PNG or JPEG, or a cap) the line becomes `[image not included: alt text]`
+with the reason in the program's part; any other image form is text, as above. Only one thing about fences is tracked, only to keep the program's part out of
+the model's code: a fence opened at column 0 and left open is closed by the program. Lines that could open a fence inside a list or a quote, or indented,
+get a backslash before the fence characters. Caps: at most 50 images, 20 MB of images and 24 MB for the .zip (over one, images are left out with a line saying
+which, never a refusal), and 256 KB for the block.
+
+After the model's text, a thematic break and a part headed **"Added when this file was made:"**, written by the program, says: which images were packed (each
+with its step heading and alt text, "May show real data: replace or confirm."); which were left out and why; placeholders left to fill in; and
+**flags** (nothing is removed) for email addresses, web addresses (`http:`, `https:/…`, `//host`, `www.`), `data:` addresses, `s3://` paths, absolute and relative paths (`/…`, `~/…`, `C:\…`, `./…`, `../…`), a Job number that appears in this
+conversation's tool calls (as "Job N", "#N" or a bare number of four digits or more), any `<` followed by a letter, `/`, `!` or `?`, an HTML comment opening, text that
+imitates that heading, double opening braces, and invisible or direction-changing characters (zero-width, soft hyphen, direction controls; the other patterns are then looked for with them removed), each with its line (at most 40 listed). Every piece of the model's text repeated there (a key, an alt text, a step heading, the text of a flag) is in a code span, made harmless as above (`<` is `‹` there). The flags are pointers, not
+a guarantee: they look for those patterns only, do not find names, places or real data in an image, and the person who publishes the tutorial still reads it all. Known limits for publishers: the docs site's build may refuse some honest tutorials (the packed images are `.png` or `.jpg` under `images/NN`, and its image rule accepts only `.webp`; aligned tables, and headings that contain text like `onX=`, trip its CSP guard). Figures are not included. The tutorial.md files were checked against VitePress's default Markdown pipeline (its Markdown plugins and front matter reader, then Vue's server renderer; the test does not run the docs site's own image rule, deployment rule or CSP guard) by an opt-in test (`DARKROOM_DOCS_SITE_DIR=…/darkroom-web/docs-site go test ./pkg/assistant -run TutorialRealDocsStack`; it is not part of the default suites). Not
+tried against a real model: whether a model writes the image grammar reliably is not established.
 
 **Export as…** Each conversation's menu (in Recents, and the `…` menu next to the title in the
 top bar) has **Export as…**: a modal dialog with two formats, **Markdown + JSON** (one `.zip`

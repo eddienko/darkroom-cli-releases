@@ -2,6 +2,89 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.5.0
+
+This release gives the DarkRoom Assistant more to work with. It can read and copy files to and from your own S3 storage, work with your Sessions (including opening a Session's desktop from the Assistant page), and write a tutorial from a chat, which you can download as a .zip with its images. Link lines in the Jobs panel are coloured, the sidebar has one scroll region, and `/tutorial` starts a tutorial from the message box.
+
+- **Assistant:** `/tutorial` in the message box does what the menu's Make a tutorial… does (it sends the same request); it is offered where that item is available.
+- **"Download tutorial (.zip)" beside a tutorial block in the Assistant.** The `darkroom-tutorial` skill now fences its document with the
+  info string `darkroom-tutorial` and writes each output image as `![alt text](<image: job JOB | output NAME | page N>)`; the page shows a
+  **Download tutorial (.zip)** button beside each such block of a finished reply (not while it is written, not after a limit stopped it; the block
+  is still ordinary code, and there is no per-block Copy). The Assistant's page asks for `POST api/conversations/{id}/tutorial` (the block's number
+  only), which builds `tutorial.md` and `images/NN.ext` from the saved conversation: the images are only those that this conversation's
+  `get_output_image` calls returned (PNG or JPEG by their bytes, one file for identical bytes, none for an ambiguous or missing reference). Only a line that is
+  exactly the strict image form stays an image. In every other line of the model's text, fenced code included, every `![` is written as text, every `<` is `&lt;`, **every `{` in the Markdown text is `&#123;`** (front-matter values are quoted strings) (never two next to each other) and every run of three colons is broken with backslashes, and a code block's label is kept only when it is a plain word, so the text contains no HTML, no image, no Vue interpolation, no attribute block (`{v-if=…}`) and no container, whatever the layout (HTML the model wrote, and `![`, `<`, `{` or `:::` in example code, show as text with
+  a backslash, `&lt;`, `&#123;` or a space). Front matter is rewritten, not passed on: only an exact `---` block is kept, and only `title`, `summary`, `type`, `status` and `date`, each as a quoted string; other lines
+  (`head`, `layout`, scripts) are removed and flagged, every leading byte order mark is dropped, and a first line like `---js` is made text. Links and other Markdown formatting from the model stay live. The text is scrubbed as the export is and never interpreted, and the program adds at the end, marked as its own, what was packed
+  and left out (at most 50 images, 20 MB of images, 24 MB zip, 256 KB block) and flags (pointers, not redactions, not a guarantee; every piece of the model's text they repeat is in a code span) for email addresses, web and `data:` addresses,
+  `s3://`, absolute and relative paths, Job numbers of this conversation, tags, comments, double opening braces and invisible or direction-changing characters (the other patterns are also looked for with those characters removed). Figures are not included. Nothing was tried against a real model.
+- **"Make a tutorial…" in the Assistant's conversation menu.** After **Export as…**, it asks Claude to write a tutorial (a worked
+  example, with what the conversation found) from the conversation, as a draft for you to read and edit: one Markdown document, with
+  names and identifiers replaced, a "Check before you publish" list and placeholders where images would go. It sends one message,
+  "Write a tutorial from this conversation, as the darkroom-tutorial skill describes.", through the ordinary message path (so it is in the
+  history and goes through the same checks), and is available when you could send a message and the conversation has a reply. It is
+  not offered with Codex (no skills there) or in a read-only conversation. It comes with a third DarkRoom skill, `darkroom-tutorial`,
+  written like `darkroom-figures` and `darkroom-diagrams` (into the Assistant's own folder in DarkRoom only; into
+  `~/.claude/skills/darkroom-tutorial/` in unlocked chats). Its description says it is for the DarkRoom Assistant only. The full-access
+  notice's sentence about the skills no longer lists them ("DarkRoom's skills"); its version is unchanged, so nobody is asked again. The page's
+  sentence for Codex now says DarkRoom's skills (not only the figure skills) are not given to it. Nothing was tried against a real model yet.
+- **The Assistant's sidebar has one scroll region.** Favourites, the Recents heading with its New Workspace button (and, on a phone, the search magnifier), and Recents (or the search results) scroll together with a single scrollbar; the brand row, New chat, the search box and the account row stay in place. In a very short window the whole sidebar still scrolls.
+- **The Assistant can open a Session's desktop for you.** A **Sessions** button beside Settings (on your own computer only) opens a
+  dialog that lists your running Sessions that have a desktop, each with **Open desktop**. A click listens on `127.0.0.1` on a random
+  port for ONE VNC viewer (as `darkroom session desktop` does), shows the address with **Copy address** and **Cancel**, and stops
+  listening after 60 seconds with no viewer or when the viewer leaves; **Open in TurboVNC** (macOS, when TurboVNC is installed) starts the
+  viewer for you. It uses the notebook token that `darkroom session login` stored; without one the dialog says to run that command
+  in a terminal. To list only Sessions that have a desktop, the Assistant asks each running Session (up to 20) for its server list
+  (`server-proxy/servers-info`), a read that starts nothing; the click that opens a desktop does start it in that Session. The desktop has no password: while the address waits, anyone on this
+  computer who connects first gets your desktop. The model has no tool for this and no card or prompt changed. The CLI's address logic
+  moved to `pkg/jupyter`; `session desktop` behaves as before. Not verified against a real Session, Hub or VNC viewer (the tests
+  use a fake Hub); a TurboVNC Viewer that is already running may not take a new address.
+
+- **A notebook token for this computer, and the Assistant's Session files.** `darkroom session login`, `rotate` and `revoke` make,
+  replace and revoke a notebook token, as `darkroom storage login|rotate|revoke` do for the S3 key (terminal only, code typed on the
+  terminal, refused for an assistant sign-in; the lifetime limits are what DarkRoom answers). The token is kept in
+  `notebook-token.json` next to the sign-in (mode 0600, bound to the DarkRoom and user, never printed), and `session cp`, `ls`, `rm`,
+  `desktop` and `ssh` now read it after `--token-file` and `$DARKROOM_NOTEBOOK_TOKEN`, which work as before. `darkroom mcp` has four more
+  tools, `session_ls`, `session_read`, `session_download` and `session_upload` (35 by default; none with `--read-only`; refused when the
+  assistant runs inside a Session): one file at a time in the home folder of a running Session of yours (the two copy tools require the Session's id, which the approval card shows), new files only, never a
+  terminal or code. The token reaches every running Session of yours, terminals included; an unlocked or Codex chat can read the token
+  file (see `docs/commands.md`). The Jupyter client moved to `pkg/jupyter`; `session cp` behaves as before.
+
+- **The Assistant's Jobs panel shows its links in colour.** Each link between Jobs has its own colour (six, repeating), with a
+  halo in the panel's colour so that crossings are easy to follow, an arrowhead in the same colour and a matching small swatch
+  before "Job N" in a card's "Inputs from" line. Pointing at a card, or having the keyboard focus in it, keeps its lines thicker and
+  fades the others. Nothing moves, and the words and arrowheads stay, so colour is never the only cue. In forced-colours mode
+  the lines are plain system colours as before, and only the pointed-at or focused card's own lines get thicker (nothing fades).
+- **The Assistant can read your object storage.** `darkroom mcp` has three new read-only tools, `storage_list`, `storage_stat` and
+  `storage_read` (so the Assistant, with Claude or Codex, can list your storage locations and folders, say how big a file is and
+  read the start of a text file or a small image), using the S3 key you made with `darkroom storage login`. The key stays where the
+  command line keeps it and is read again at each call, so `rotate` and `revoke` take effect at once; the assistant never makes,
+  renews or revokes a key, nothing is typed into the page, and the key never reaches the page, the chat's history or
+  the engine's environment, and the assistant never gives the key to the model. With no key, an expired one, or one made for another DarkRoom or user, a tool says to run `darkroom
+  storage login` in a terminal. Settings, Accounts has a **Storage key** line (found and when it expires, or not found). In
+  unlocked Claude Code chats the assistant now also denies Claude Code's file tools your own darkroom folder (your sign-in and the
+  key); this does not stop an unlocked chat from getting the key through a shell command, and Codex has no such rule in this
+  version (see `docs/commands.md`, **Reading your object storage**, for what is and is not covered). `darkroom mcp --read-only` serves none of the three tools (29 tools by default; see the next item for 31).
+- **The Assistant can copy one file between your object storage and the Workspace folder.** `darkroom mcp` has two more tools,
+  `storage_download` (an object to a NEW local file) and `storage_upload` (a file to a NEW object), with the same storage key.
+  The local side is the chat's Workspace folder only (symbolic links and `..` are followed and anything that leaves the folder, your
+  DarkRoom folder, hidden names and `CLAUDE.md`/`AGENTS.md` are refused); they never overwrite (an existing file or object is
+  refused) and there is no delete; one file, at most 256 MB and 5 minutes per call, a download leaves no partial file, and a failed
+  or cancelled upload aborts its multipart upload. They are not read-only, so **Ask before acting** asks for them with a card (in
+  a chat set to never ask, an upload goes without a card); an unlocked chat and Codex keep the limits described under **Reading your
+  object storage** in `docs/commands.md`. `darkroom mcp` serves 31 tools by default (14 with `--read-only`, as before). A chat in
+  no Workspace, or a locked one whose Workspace files are not trusted, has no folder, and both tools say so. **A locked chat whose
+  Workspace folder you trusted can now also copy new files between your storage and that folder** (it still cannot run anything or read
+  outside the folder); the trust question, the padlock's details, the Safety guide and the folder tools' instructions say so, and a
+  folder you trusted before this version is **asked about again** (until then the chat has neither the folder's files nor the copy tools).
+- **SSH into a Session.** `darkroom session ssh SESSION --stdio` is a `ProxyCommand` that carries an SSH connection to a
+  running Session over the Hub's own address (a WebSocket with the notebook token, read as for `session desktop`), and
+  `darkroom session ssh-config` prints the `~/.ssh/config` block for it (with `--user` and `--token-file`). With them `ssh`, `scp`,
+  `sftp`, `rsync` and VS Code Remote-SSH reach a Session whose image offers SSH; an older image answers with a clear message.
+  Pings every 25 seconds keep an idle connection open. It is for a shell, code, configuration and small to moderate data:
+  large transfers are not recommended (one WebSocket through the Hub's proxy, no resume for `scp`; `rsync --partial` resumes), and
+  bulk data belongs in object storage. `session cp` remains the way to copy a few small files without SSH. No size limit is enforced.
+
 ## v2.4.0
 
 This release lets the DarkRoom Assistant answer with Codex, your own Codex, as well as with Claude Code. Your chats,
