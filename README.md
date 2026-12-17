@@ -23,9 +23,11 @@ looks like this (the screenshots show invented example data):
 ## Install
 
 The files are on the Releases page: `darkroom-linux-amd64` (Linux, 64-bit),
-`darkroom-darwin-arm64` (macOS, Apple silicon), `darkroom-darwin-amd64` (macOS, Intel) and
-`darkroom-windows-amd64.exe` (Windows, 64-bit), with `checksums.txt` listing their SHA-256
-digests. There is no Linux ARM or Windows ARM file. Download your file and `checksums.txt`
+`darkroom-linux-arm64` (Linux, 64-bit ARM), `darkroom-darwin-arm64` (macOS, Apple silicon),
+`darkroom-darwin-amd64` (macOS, Intel), `darkroom-windows-amd64.exe` (Windows, 64-bit) and
+`darkroom-windows-arm64.exe` (Windows, 64-bit ARM), with `checksums.txt` listing their SHA-256
+digests. The two ARM files for Linux and Windows are built the same way as the others but have
+not yet been run on real ARM computers. Download your file and `checksums.txt`
 from the same release into one folder, either in the browser or in a terminal (a plain
 download; never pipe anything to a shell). In a terminal use the explicit version: the
 `latest` link skips prereleases, so name the version.
@@ -41,7 +43,7 @@ chmod +x darkroom-darwin-arm64
 mkdir -p ~/.local/bin && mv darkroom-darwin-arm64 ~/.local/bin/darkroom
 ```
 
-Linux: the same with `darkroom-linux-amd64` and `sha256sum -c -` instead of
+Linux: the same with `darkroom-linux-amd64` (or `darkroom-linux-arm64` on ARM) and `sha256sum -c -` instead of
 `shasum -a 256 -c -`. Make sure `~/.local/bin` is on your `PATH`.
 
 Windows (PowerShell): download both files, print the digest and compare it with the line
@@ -54,6 +56,8 @@ Invoke-WebRequest "$u/checksums.txt" -OutFile checksums.txt
 (Get-FileHash .\darkroom-windows-amd64.exe -Algorithm SHA256).Hash.ToLower()
 Select-String darkroom-windows-amd64.exe checksums.txt
 ```
+
+(On Windows ARM use `darkroom-windows-arm64.exe` in the same way.)
 
 Then put the file in a folder of your own, rename it `darkroom.exe`, add the folder to your
 `PATH` and open a new terminal. Check the install with `darkroom version`: it prints
@@ -98,6 +102,19 @@ until you remove the download mark, for a file whose checksum you verified. Open
 `xattr -dr com.apple.quarantine "/Applications/DarkRoom Assistant.app"`, or after the first blocked
 attempt choose "Open Anyway" in System Settings > Privacy & Security. The image's own README says more.
 
+## The Windows app
+
+A release that carries `DarkRoom-Assistant-Setup-VERSION-x64.exe` (Intel/AMD) and `...-arm64.exe` (Windows on ARM)
+also has the DarkRoom Assistant as a Windows 11 app. Check your download against `checksums.txt` as above (the
+`Get-FileHash` lines, with the installer's name), then run it. It installs for your user only, without an
+administrator, adds a Start menu entry and nothing to `PATH`. Claude Code or Codex you install yourself.
+The installers are **not signed**: Windows may show "Windows protected your PC" (choose **More info**, then
+**Run anyway**), and Smart App Control or a managed computer may block them (general Windows behaviour, not tried by us).
+There is no automatic update: quit the app (also from the icon near the clock) and run the newer installer.
+Uninstall it in Settings > Apps; your sign-ins and conversations in `%USERPROFILE%\.darkroom` are kept.
+In scripts: with the app running, a silent (`/S`) install changes nothing and ends with exit code 2; a silent
+uninstall also removes nothing but still reports success (an NSIS limitation), so check that the app is gone.
+
 ## Quick start
 
 ```bash
@@ -117,6 +134,13 @@ Everything else is in [USAGE.md](USAGE.md).
 
 ## Updates
 
+`darkroom update --check` says what DarkRoom announces; `darkroom update` moves your copy to that version (verified
+against this release's `checksums.txt`, which guards against a damaged download, not a compromised release: releases
+are not signed) and keeps the old one for `darkroom update --rollback`. It never runs by itself. In a DarkRoom Session it
+refuses, even for a copy of your own in `~/bin` (the shared copy is updated by hand by whoever looks after it); you can
+replace your own copy by hand, as below.
+Or by hand:
+
 To update: repeat the [Install](#install) steps over your copy, then restart `darkroom assistant`
 (Ctrl-C in the terminal that runs it, then start it again), if you use it. The assistant downloads
 nothing and never updates itself. In a DarkRoom Session, ask your administrators for a newer
@@ -125,8 +149,7 @@ version until its Session is stopped.
 
 `darkroom` tells you, at most once a day and only in a terminal, when DarkRoom announces a
 newer version (download it from this repository and verify it against `checksums.txt`); it
-stops with a message if your version is older than your DarkRoom supports, and never updates
-itself. Set `DARKROOM_NO_UPDATE_CHECK=1` to turn the notice off. Details are in
+stops with a message if your version is older than your DarkRoom supports, and updates only when you run `darkroom update`. Set `DARKROOM_NO_UPDATE_CHECK=1` to turn the notice off. Details are in
 [USAGE.md](USAGE.md).
 
 ## For AI agents

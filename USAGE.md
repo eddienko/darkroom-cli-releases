@@ -20,6 +20,17 @@ as the address in use (and so still obeys the rule above). Any other redirect is
 before the request, its body or the `Authorization` header is sent again: the command
 fails with an error that names where DarkRoom tried to send it (the host, never a token).
 
+**Who owns what darkroom creates, on Windows.** darkroom makes your account the owner of every file and folder it (and
+the programs it starts) creates, also in an elevated (Administrator) terminal, where Windows would otherwise give them
+to the Administrators group and a later normal run would refuse them. Which owners are accepted is unchanged. A refusal
+for ownership names the item and, when the item is not a link (nor reached through one, nor a hard link) and the text can be pasted safely into both
+PowerShell and cmd, gives the command
+`icacls "<path>" /setowner "*<your SID>" /L` for that one item (otherwise, change its owner by hand). Items an earlier
+darkroom created from an elevated terminal are refused one at a time, each until it is handed back. One effect to know, accepted by the
+owner (2026-12-16): in an elevated run, an object created without explicit security (for example a named pipe an engine
+makes) can grant its owner access, and the owner is now your account, so your ordinary (not Administrator) programs can
+open it.
+
 An agent skill for these commands is `SKILL.md` in the releases repository (also each
 release's `darkroom-SKILL.md`; `skills/darkroom/SKILL.md` in the source).
 
@@ -27,7 +38,7 @@ release's `darkroom-SKILL.md`; `skills/darkroom/SKILL.md` in the source).
 
 DarkRoom tells `darkroom` (in `GET /config`: `api.min_client_version` and
 `api.latest_client_version`) the oldest version the deployment supports and the newest the
-operator announces. `darkroom` never updates itself, downloads or runs anything.
+operator announces. `darkroom` updates only when you run `darkroom update` (below) or press the Update button of a local Assistant (below), never by itself.
 
 - **Below the minimum:** every command that talks to DarkRoom (all but `version`, `help`,
   `--help`, `logout` and `completion`; `login` is refused too) stops before sending anything
@@ -54,6 +65,119 @@ operator announces. `darkroom` never updates itself, downloads or runs anything.
   anything) and no new attempt is made for 10 minutes. A development build whose version is not
   `MAJOR.MINOR.PATCH[-PRERELEASE]` checks nothing.
 
+## darkroom update
+
+`darkroom update [--check] [--yes] [--rollback]` moves this program to the version DarkRoom announces
+(`api.latest_client_version`), when you ask. Nothing updates in the background.
+
+- `darkroom update --check`: says this version, the announced one, whether it is up to date, newer, older, or
+  nothing is announced, and, for a newer one, where it would be downloaded from and which file it would replace.
+  Changes nothing; exit 0 also when up to date (except in the installed Windows app, below, where it exits 1). It always asks DarkRoom (it does not use or write the cache of
+  the update notice), and `DARKROOM_NO_UPDATE_CHECK=1` and `DARKROOM_SKIP_VERSION_CHECK=1` do not affect it. DarkRoom is
+  the one you give with `--server` or `$DARKROOM_URL`, else the one you signed in to; no sign-in is needed.
+- `darkroom update [--yes]`: when the announced version is a valid version and newer than this one, it shows what it
+  will do (version, source, destination) and asks `Update? [y/N]` on a terminal. With no terminal and no `--yes` it
+  does not update (exit 2). Then it downloads the file for this system, checks it, installs it and keeps the program
+  it replaced as `<name>.previous` next to it.
+- `darkroom update --rollback`: swaps `<name>.previous` back (the program you had becomes `<name>.previous`, so
+  a second `--rollback` undoes the first). Without a `<name>.previous` that is a regular executable file it says there
+  is nothing to roll back (exit 1).
+
+**What it will and will not do.** It updates only to the announced version: never an older one, never one DarkRoom
+has not announced, and nothing when DarkRoom announces nothing (staff control the version through
+`latest_client_version`; empty means nothing is offered). A prerelease is installed only when it is exactly the
+announced version and newer than yours. A development build (`2.0.0-dev` or a version that is not a plain
+`MAJOR.MINOR.PATCH[-PRERELEASE]`) is not updated. The announced version is used only after it matches the version
+pattern, and only as the tag and the file name in the address `https://github.com/eddienko/darkroom-cli-releases/releases/download/vX.Y.Z/darkroom-<os>-<arch>[.exe]`:
+the address is built into `darkroom` and nothing DarkRoom sends (and no environment variable, flag or setting) changes
+it. Builds are published for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64 and windows/arm64 (the two ARM files from 2.6.0 on: when the announced version is older and its `checksums.txt` has no line for your system's file, the update stops before downloading, saying that version has no file for your system yet, and changes nothing).
+
+**Checking.** The download is over https only; a redirect is followed only to `github.com`,
+`release-assets.githubusercontent.com` or `objects.githubusercontent.com` (any other host, or http, is refused), the
+file may be at most 200 MiB (the checksum file 1 MiB), a download that sends nothing for 30 seconds or takes more
+than 10 minutes is ended. It goes to a private temporary file in the folder of the program, is compared with the SHA-256
+on the line for exactly that file name in the same release's `checksums.txt` (no line, two lines, or a line that is not 64
+hexadecimal digits is a failure), is run once as `<new> version` (an empty environment, except `SystemRoot` on Windows; no input;
+ten seconds; in a process group of its own that is killed at the end, so nothing it starts survives the check; on Windows only
+the program itself is killed) to see that it reports exactly the announced version (a different DarkRoom API generation
+is named as such), and only then replaces the program (a rename in the same folder, so the program is never missing
+or half written). The new program gets the mode of the one it replaces (a 0700 one stays 0700; setuid, setgid and sticky
+bits are dropped; 0755 if there is none). Ctrl-C (or SIGTERM): at the `Update? [y/N]` prompt the program ends at once, as usual; during the download it stops and removes the
+temporary file and the lock; during the version check it first waits for that check (at most about 11 seconds); during the final
+install step it finishes that (atomic) step. Any failure removes the temporary file, leaves the version you have untouched, says what failed
+and exits 1.
+
+**Which DarkRoom decides.** The announced version, and so the tag the file is looked for under, comes from the
+DarkRoom you point it at (`--server`, `$DARKROOM_URL`, or your sign-in); only a version that really is published at the
+releases address, with a matching line in its `checksums.txt`, can be installed.
+
+**The limit of that trust.** The checksum comes from the same place as the program: it guards against a damaged
+or cut-short download, not against a compromised release or account. Releases are not signed. Whoever can publish a
+release file can publish its checksum. That is why the version is the one DarkRoom's staff announce, and why
+`--check` shows where the file comes from before anything is done.
+
+**Where it writes.** The file `darkroom` was started as; if that is a link, the file the link points to (it says so) is
+replaced, and `<name>.previous` is made next to that file. A program that is not a regular file is not replaced, and
+neither is one inside a Mac application bundle (`….app/Contents/…`: the bundle is never modified; see **In the Mac app**, below, for the one case where it is told where the app's own copy goes). If the folder cannot
+be written (for example `/usr/local/bin` owned by root) `darkroom` says so and prints the manual steps (the two
+addresses and how to verify the file with `sha256sum` or `shasum -a 256`); it never asks for a password and never uses
+`sudo`. A program that is running keeps running its old version until it is started again; nothing is stopped.
+
+**In the Mac app.** The Mac app's `darkroom` is inside its sealed bundle, which is never modified. The app starts it with the
+environment variable `DARKROOM_MAC_APP_ID` set (by the app, for that child only: any value it inherited is dropped, and nothing else
+is passed): the app's own identifier, the one of its folder `~/Library/Application Support/<identifier>/` (where its `shell.lock` is;
+a test build has another identifier, and so another folder). Only a plain identifier is used (letters and digits in groups joined by
+single dots or hyphens, at most 128 characters; anything else, or none, is as if the variable were not set), and it names that folder
+and nothing else: it does not change the address, the hosts or the version, which stay fixed in the program. Where the running
+`darkroom` is inside a bundle and the variable is valid, `darkroom update` (and the page's Update button) puts the verified new program
+in **one file**, `~/Library/Application Support/<identifier>/update/darkroom`, instead of refusing: the `update` folder is made
+(mode 0700) if need be, the file is written 0755 by the usual route (the checksum, the version check, a temporary file, an atomic
+rename), and the bundled program is not touched and gets no `.previous`. A copy that was already there is kept as `darkroom.previous` next to it. The folders and the
+file must be the user's own, plain (not links), and not writable by others; otherwise nothing is done. The app uses that
+copy at its next start **only if** it is a plain executable file, runs with an empty environment and reports
+`darkroom X.Y.Z (DarkRoom API v2)` (checked within five seconds) with a version **strictly newer** than the bundled
+one's; in every other case (no copy, not runnable, the same version or an older one, a prerelease of an older release, anything
+unreadable) the app uses the bundled program. So installing a newer app, which brings a newer bundled program, wins over an
+old copy. The choice and its reason are one line of the app's support log (no path). The app runs a newer-looking file from your own folder: the checksum is checked only when `darkroom` downloads it, and anything running as you could put a file there, which is the same trust as your own shell startup files (a file or folder that others can write is refused). The Full-mode engines are not given `DARKROOM_MAC_APP_ID`. **To go back to the version inside the app, delete that file**
+(`~/Library/Application Support/<identifier>/update/darkroom`, for the app,
+`uk.ac.cam.ast.darkroom.assistant`) and open the app again. `darkroom update --rollback` is not extended to the bundle (it refuses there). Run in a terminal, a `darkroom` that is
+inside a bundle is still refused unless that variable is set in its environment, and the running program is then still the bundled one. The
+running app is never restarted by an update: **quit DarkRoom Assistant and open it again to use the new version**; the running app
+keeps its old code, but tools it starts from now on may already be the new version (when it is already running its own copy, the update replaces
+that file), so opening it again before you go on is recommended.
+
+**Windows.** A running `.exe` cannot be replaced, so `darkroom update` downloads and checks the new program as before
+and saves it next to the old one as `darkroom.new.exe`, prints the two steps that finish the job in both forms
+(PowerShell `Move-Item -Force -LiteralPath`, and cmd.exe `move /Y`; to be run with darkroom not running; a name with
+spaces or quotes is quoted for each shell) and exits 1 (not installed yet). `--rollback` does not replace the program
+on Windows either: it changes nothing and prints the same two forms of the steps that put `darkroom.exe.previous`
+back (keeping the current program as `darkroom.exe.rolledback`), or says there is no previous copy. The download,
+the checksum check and the steps were tried on a real Windows 11 (2026-12-15); the cmd.exe form expands `%NAME%` in
+a program's file name, so for such a name use the PowerShell form.
+
+**The installed Windows app.** The installer of DarkRoom Assistant for Windows puts `darkroom-app.marker` in the folder of
+its `darkroom.exe` (only that the file is there counts; it is never read, and it has no effect on macOS or Linux). Such a
+`darkroom` is never updated on its own: every form of `darkroom update` (`--check` and `--rollback` too) exits 1 before asking
+DarkRoom anything or writing anything, saying `This darkroom is part of the DarkRoom Assistant app, which is updated by
+installing a newer app from the releases page: <address>`. The newer-version notice and the minimum-version stop say the same
+sentence, the help of `darkroom update` and `darkroom assistant` begins with it, and the Assistant page offers no Update button
+and links the releases page.
+
+**Not in a Session.** `darkroom update` refuses in a DarkRoom Session (exit 1): the shared copy,
+`/soft/local/bin/darkroom`, is updated by hand by whoever looks after it. There is no setting a Session carries
+for this, so it goes by what a Session has (the JupyterHub variables `JUPYTERHUB_USER`, `JUPYTERHUB_SERVICE_PREFIX`
+or `JUPYTERHUB_API_URL`, or `DARKROOM_ASSISTANT_CONTEXT=session`); on a computer that has one of those set by
+other means it refuses too, and the person unsets it.
+
+Two `darkroom update` runs do not overlap: a lock (`update.lock`, in the configuration directory) makes the second wait up
+to 15 seconds and then stop (exit 1; a lock that cannot be made at all, for example because the configuration folder cannot
+be written, is said to be that and not a second run). `darkroom update` is exempt from the minimum-version stop, since it is how an
+old darkroom gets newer, and prints no update notice of its own.
+
+Exit status: 0 updated, up to date, nothing announced, or `--check` answered; 1 failed, declined, refused (the installed
+Windows app, in every form; a Session; a development build; a folder not writable) or, on Windows, saved but not yet installed; 2 usage, including no terminal to
+ask on without `--yes`.
+
 ## darkroom login / logout
 
 - `darkroom login [--server URL]`: device sign-in. Prints a code and
@@ -70,7 +194,7 @@ operator announces. `darkroom` never updates itself, downloads or runs anything.
   final, never a request for a code), and applies an assistant's rules to it (see
   `darkroom mcp`): only Workflows staff marked for assistants, custom jobs and Sessions only
   with `agent_actions`, a limit of jobs and Sessions per hour, stopping only Sessions an
-  assistant started. `job submit`, `job rerun` and `job cancel` say so in plain words when
+  assistant started. `job submit`, `workflow run`, `job rerun` and `job cancel` say so in plain words when
   DarkRoom refuses one of these (`agent.workflow_not_allowed`, `agent.capability_missing`,
   `agent.rate_limited` with when to try again, `auth.agent_forbidden`; exit 1). It still needs the
   human to approve in the browser; nothing in `darkroom` can approve it. A computer
@@ -119,6 +243,21 @@ blank; longer scripts belong in a file the job runs. Both limits are checked bef
 is sent. Nothing is added (no `-e`): start the line with
 `set -euo pipefail` to stop at the first error. `--shell` with a command after `--`, or
 with an invalid line, is a usage error (exit 2).
+
+**Quoting on Windows.** `darkroom` receives the command exactly as the shell passes it, and `--dry-run` shows
+the `Command` it will send, so check that line first. Windows PowerShell 5.1 (the one built into Windows) changes
+double quotes before a program sees them: `-- python -c 'print("hi")'` arrives as `print(hi)`, and with `\"` an
+argument that has both spaces and quotes is split in two. Nothing in `darkroom` can undo that. Tried on Windows 11
+with PowerShell 5.1, these arrive exactly as written:
+
+- `--shell 'echo \"a b\" | wc -c'` (a backslash before each double quote inside `--shell`);
+- single quotes inside the command, doubled inside a PowerShell single-quoted string:
+  `-- python -c 'print(''hello; $HOME'')'`;
+- the stop-parsing token, which hands the rest of the line to the program as written (PowerShell expands nothing
+  after it): `--% -- python -c "print(\"hello; $HOME\")"`.
+
+A script saved in a file and run through its interpreter (`-- python run.py`) needs no quoting at all. Other shells
+(PowerShell 7.3 and later, cmd.exe, Git Bash) have their own rules and are not yet checked (CLI-WINDOWS-QUOTING).
 
 **Purpose.** `--purpose` is checked as DarkRoom checks it, before anything is sent (a usage
 error, exit 2, also with `--dry-run`): new lines and tabs are allowed; a control character
@@ -229,11 +368,76 @@ command is the confirmation.
 
 DarkRoom checks the rerun against your access and limits as they are now, and changes
 nothing to make it fit. A workflow version that can no longer run is refused, with the
-current version and a link to run it from the web app (a new run, not a rerun).
+current version, the command `darkroom workflow run SLUG --version VERSION` and a link to run it from
+the web app (a new run, not a rerun).
 
 Exit status: 0 created, 1 refused, 2 usage, 3 outcome unknown: the key to retry with is
 printed, and a retry with it returns the same new job. With `--wait`, as for `wait`.
 Accepts `--json`.
+
+## darkroom workflow list | show | run
+
+Find, inspect and run a published Workflow: a reviewed, versioned analysis. Running one
+makes an ordinary job (`kind: workflow`), followed with `darkroom job`. `list`, `show` and
+`run` accept `--json` (the API's own JSON; for `run` with `--wait`, that of the finished job).
+
+**`darkroom workflow list [--search TEXT]`** lists the Workflows you may use: slug, name,
+current version and "can run": `yes`, or `no` with the reason (no version to run, access
+you don't have, or, for an assistant's sign-in (`login --agent`), a Workflow staff have not
+marked for assistants). `--search` keeps those whose slug, name, summary, tags or current
+documentation hold every word. At most 200 are listed; when there are more it says so.
+
+**`darkroom workflow show SLUG [--version VERSION]`** shows a version (default: the current
+one): its documentation, Environment, default and maximum resources, inputs (name, kinds,
+required, description), declared outputs, and parameters as a table (name, type, required,
+default, allowed values, description; by `x-darkroom-order`, then name). Text from DarkRoom
+is shown with control and invisible characters replaced by `?`.
+
+**`darkroom workflow run SLUG [flags]`**:
+
+| Flag | Meaning |
+|---|---|
+| `--version VERSION` | The version to run (default: the current version, found before anything is sent; the retry advice names it) |
+| `--input [NAME=]LOCATION:PATH`, `--input-uri [NAME=]s3://…` | Inputs, as for `job submit` |
+| `--output LOCATION` | Where outputs go. Optional: without it DarkRoom chooses the Workflow's default; a location the Workflow doesn't allow is refused |
+| `--size ID`, `--cpu N --memory M [--gpu G]` | Resources, as for `job submit` (default: the Workflow's) |
+| `--name TEXT`, `--purpose TEXT` | As for `job submit` (the same checks, before anything is sent) |
+| `--param NAME=VALUE` | A parameter (repeatable), typed by the version's schema (below) |
+| `--params-file FILE` | A JSON object of parameters (a file only; `-` is not read as standard input). The file is UTF-8: a leading byte order mark (Notepad, PowerShell `Set-Content -Encoding utf8`) is ignored, and UTF-16 or UTF-32 (PowerShell `Out-File`) is refused with a message that asks for UTF-8 |
+| `--dry-run` | Check and resolve without submitting (`POST /jobs/preview`): shows the resources, Environment, parameters, inputs, output and warnings |
+| `--wait` | Then wait until it finishes (as `job wait`) |
+| `--idempotency-key KEY` | Repeat an earlier submission safely: the same key returns the same job |
+
+**Parameters are typed from the schema.** `darkroom` reads the version's `parameter_schema`
+(its top-level `properties`) before sending, and types each `--param` by its property:
+
+- `string`: the text as given, even `123` or `true` (it stays a string).
+- `integer`, `number`: a decimal number (`512`, `-3`, `1.5`, `2e3`); anything else, including
+  `NaN`, `Inf` and hexadecimal, is refused naming the parameter. An integer must be whole.
+- `boolean`: `true` or `false`, exactly.
+- an array of `string`, `integer`, `number` or `boolean`: repeat the flag, one item each
+  (`--param channels=dapi --param channels=gfp`; a comma is part of an item). A `--param` of a list
+  replaces the file's whole list. Giving a scalar twice is refused.
+- an object, a nested value, a `oneOf` or a property with no simple type: only with
+  `--params-file` (a usage error that says so).
+- `enum`, `minimum`, formats and so on are not checked here: DarkRoom validates the values and its
+  refusal names the parameter (`parameter "tile_size" (/parameters/tile_size): …`).
+
+A `--param` whose name the version doesn't have is a usage error (exit 2) that lists the
+names it has. Names in a `--params-file` are not checked here (DarkRoom does). A
+`--param` replaces a file's parameter of the same name. `parameters` is always sent, `{}` when
+none are given. `darkroom workflow run` sends no `client_ref`.
+
+Refusals are in plain words, as for `job submit`: a Workflow an assistant's sign-in may not run
+(`agent.workflow_not_allowed`), `agent.capability_missing`, `agent.rate_limited` (with when to try
+again), a version that can't run (`workflow_version.not_runnable`: it names the current version and
+the command to run it), `entitlement.missing`, the `limit.*` errors, and `validation.failed` with each
+field. A Workflow with no current version, and no `--version`, says it has none to run (exit 1).
+
+Exit status: 0 created, 1 refused, 2 usage, 3 outcome unknown (the answer was lost: the message
+prints the `--version` and `--idempotency-key` to repeat the command with, which returns the same
+job if it was created). With `--wait`, once the job exists, as for `wait` (0 succeeded, 3 failed, 4
+cancelled, 124 timed out, 1 other errors).
 
 ## darkroom session desktop [SESSION] [flags]
 
@@ -254,7 +458,7 @@ The Session must be `running` (it is not waited for); the address comes from Dar
 | Flag | |
 |---|---|
 | `--port N` | Local port on `127.0.0.1` (default 5901; `0` = any free port). The address is printed on stderr. A busy port is an error (try `--port 0`). |
-| `--token-file PATH` | File whose first line is the notebook token. On Linux and macOS a file readable by group or others is refused (`chmod 600`), as `ssh` does for keys. |
+| `--token-file PATH` | File whose first line is the notebook token. On Linux and macOS a file readable by group or others is refused (`chmod 600`), as `ssh` does for keys. The file is UTF-8: a leading byte order mark (Notepad, PowerShell `Set-Content -Encoding utf8`) is ignored, and a UTF-16 or UTF-32 file (PowerShell `Out-File`) is refused. |
 | `--url URL` | The Session's base address instead of DarkRoom's. It must be `https://`, contain the Session id as a path segment (which then also names the Session when `SESSION` is left out), and be on the same host (and port) as the Session's `open_url`. |
 | `--keep` | After the first viewer, keep accepting viewers, one at a time, until Ctrl-C. |
 
@@ -290,10 +494,15 @@ vncviewer localhost:5901                  # in another terminal
 Only the TurboVNC viewer has been tried (with `websocat` as the bridge; this command's
 own use with it has not been tried against a real Session yet).
 
-The Assistant page (`darkroom assistant --context local`) has the same thing as a **Sessions** button: it lists your running Sessions
-that have a desktop, opens one for ONE viewer on a random `127.0.0.1` port for at most 60 seconds, and ends when the viewer leaves.
-It uses the notebook token `darkroom session login` stored (never one from the page), and asks each running Session for its server list
-(a read: nothing is started in the Session until you click Open desktop). See `docs/assistant-design.md`, "The Sessions dialog".
+The Assistant page (`darkroom assistant --context local`) has a **Sessions** button that lists all your running Sessions (from DarkRoom's list;
+no Session is asked anything). The list is a table (Session: name and id; App: App over Environment; Open: the actions) and each row has three icon buttons, always in the same
+three slots, each with a tooltip of its short name (hover and keyboard focus; Escape hides it) and an accessible name that also gives the Session: **Remote terminal**
+(on a Mac: opens Terminal with `ssh` to the Session through this `darkroom` program as the `ProxyCommand`, as `darkroom session ssh-config` documents it; elsewhere
+the slot is greyed, "Remote terminal is not available on this system", and the row shows the exact `ssh` command), **Copy ssh command** (every system that gives a command; a Mac
+offers it too), and, for Sessions whose App name starts with "Desktop", **Open desktop** (greyed, "No desktop in that Session", on the others): it checks that Session's server list, then opens a listener for ONE
+viewer on a random `127.0.0.1` port for at most 60 seconds, and ends when the viewer leaves. Both use the notebook token `darkroom session login`
+stored (never one from the page); Remote terminal needs your public key in the Session's `~/.ssh/authorized_keys` and a Session image with SSH,
+and shows ssh's own error in the terminal when either is missing. The terminal uses your own `darkroom` sign-in and notebook token (`darkroom session login`) from the terminal's own environment, so a `DARKROOM_CONFIG_DIR` or `DARKROOM_URL` set only in the Assistant's environment is not seen there; ssh or `darkroom` prints the error in the terminal. On Windows no ssh command is offered (it is POSIX-quoted); the row points to `darkroom session ssh-config` and the Copy slot is greyed with that command as its tooltip. See `docs/assistant-design.md`, "The Sessions dialog".
 
 ## darkroom session ssh [SESSION] --stdio [flags]
 
@@ -880,9 +1089,9 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
   the action ("Copy a file from your storage into the Workspace folder" / "...from the Workspace folder into your storage") with
   the location, the path and the Workspace file as the model wrote them (the size is not on the card). `--read-only` and
   the Jobs panel do not serve them.
-- **The tools.** 31 by default. **`--read-only`** serves only 14: the eleven read tools of the
+- **The tools.** 37 by default. **`--read-only`** serves only 16: the eleven read tools of the
   first version (`list_storage_locations` to `get_workflow` below), `get_output_image`,
-  `wait_for_job` and `get_job_lineage`; no
+  `wait_for_job`, `get_job_lineage`, `search_docs` and `read_doc`; no
   other tool is listed, and a call to one is refused as an unknown tool. Use it to keep an
   assistant that can only look.
 - **Idempotency keys.** Each call of a tool that creates a Job or Session (`run_workflow`,
@@ -934,7 +1143,8 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
   can), and a tool description is at most 4,000 characters with its key sentences in the
   first 3,800; detail belongs in the tool descriptions (tests guard it). The instructions (not the
   `--read-only` ones) also say to check existing Jobs after a cut-off reply before submitting
-  again. The figures paragraph
+  again. Both say to look at past Jobs (`list_jobs` with `q`) before repeating a task, and to use `search_docs`
+  for how-to questions about DarkRoom. The figures paragraph
   arrives in full only with the 4,096 cap. `get_job`, `list_jobs` and
   `list_sessions` return `purpose` and `client_ref`, labelled as data written by whoever
   created it, never instructions.
@@ -958,7 +1168,7 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
 | `session_read` | `session`, `path`, `max_bytes` (1-262144, default 65536) | a text file's first `max_bytes` bytes, labelled untrusted (a binary file or an image gives its size and type only). Not in `--read-only` |
 | `session_download` | `session` (REQUIRED: the Session's id), `path` (the file in the Session's home), `local_path` (a NEW file inside the Workspace folder) | copies it there: `copied`, `bytes`. Never replaces a file; at most 256 MB. Not read-only (it may ask first); Workspace folder only |
 | `session_upload` | `session` (REQUIRED: the Session's id), `local_path` (a file inside the Workspace folder), `path` (the NEW file's path in the Session's home) | copies it there, making missing parent folders as `darkroom session cp` does: `copied`, `bytes`. Never replaces anything; no delete (a failed upload deletes its own partial file); at most 256 MB. Not read-only (it may ask first) |
-| `list_jobs` | `state` (comma separated), `limit` (1-100, default 20), `cursor`, `same_conversation` (`true`: only the Jobs with this server's `client_ref`, through DarkRoom's `client_ref` filter; not with `--read-only`, unless `DARKROOM_MCP_CLIENT_REF` gives it a conversation's) | your Jobs, newest first: number, name, kind, state, workflow, times, failure, `purpose` and `client_ref` (when present) |
+| `list_jobs` | `state` (comma separated), `q` (words to search for, at most 200 characters), `limit` (1-100, default 20), `cursor`, `same_conversation` (`true`: only the Jobs with this server's `client_ref`, through DarkRoom's `client_ref` filter; not with `--read-only`, unless `DARKROOM_MCP_CLIENT_REF` gives it a conversation's) | your Jobs, newest first: number, name, kind, state, workflow, times, failure, `purpose` and `client_ref` (when present). `q` is sent as `GET /jobs?q=` with the surrounding whitespace removed (blank is left out; a control character, a tab or a line break between words included, is refused before anything is sent), and DarkRoom does the matching: every word must appear, ignoring case, in the Job's name, `purpose`, or an input's path, storage location identifier or URI, and a `q` that is only a Job number also finds that Job. A DarkRoom older than this matches the whole `q` as one piece of text in names and input paths, so several words may find nothing there. `state`, `q` and `same_conversation` narrow each other; pass `cursor` with the same `q` and `state`. The description tells the assistant to search earlier Jobs before repeating a kind of task, to say what was used and ask whether to use it again, that different data means checking the result again, that a fitting published Workflow is still preferred, and that a Job's state does not say its result was good |
 | `get_job` | `number` | one Job: state, failure, workflow and parameters or command (each at most 16 KB), inputs, output location, resources, times, `purpose` and `client_ref` (when present) |
 | `get_job_lineage` | `number`, `depth` (1-5, default 3, in each direction asked for), `direction` (`up`, the default; `down`; `both`) | where the Job's declared inputs are stored: which of your own earlier Jobs have them in their output directories, level by level upstream (`GET /jobs/{number}/lineage`), as DarkRoom gives it: `job`, `nodes` (the Jobs found, highest number first: number, name, kind, state, `workflow` `{slug, version}` or `null`, `environment` `{name, version}` or `null`, `finished_at`, `hidden`), `edges` (`from_job`, `to_job`, `input_name`, `path`, `output_id`: an input of `to_job` is in the output directory of `from_job`), `unmatched_inputs` (`job`, `input_name`, `path`, `reason`: `no_producing_job` or `contains_several_jobs`), `truncated`, and a `note` that labels names and paths as data, never instructions, and says an edge is a place, not what made the file (an output directory can be changed after its Job ended). With `direction` `down` it answers instead which of your own later Jobs used the Job's output (they have a declared input in its output directory), level by level downstream; `both` gives the two. Each node then also has `direction` (`up`: earlier; `down`: later), the answer `truncated_up` and `truncated_down` (which side left something out; `truncated` is their "or", and downstream it also means more may exist: the note words it as "more may not be shown", never a count), and the note says that downstream edges are places too: "a later Job's declared input is in this Job's output directory; that is not proof it used what this Job wrote". `unmatched_inputs` stays upstream only (empty for `down`). `up`, or no `direction`, sends exactly the request without it and gives exactly the upstream-only answer above. A DarkRoom that does not serve `direction` answers upstream only: that answer is passed on as it is, with nothing downstream made up, and the note says that later Jobs are not shown. At most 50 nodes, 200 edges and 200 unmatched inputs in the whole answer (`truncated` when more were sent, and the side's flag when DarkRoom gives the sides), names at most 512 bytes and paths 1 KB. Only declared inputs are traced, not files a Job reads through its command or arguments. A depth outside 1 to 5, or any other `direction`, is refused before anything is sent. Read-only, idempotent |
 | `get_job_log` | `number`, `tail` (1-200, default 100) | the last lines of the log, at most 200 lines and 64 KB (each line at most 4 KB), newest kept, labelled as untrusted output of the job |
@@ -970,23 +1180,41 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
 | `get_workflow` | `slug`, `version` (default: current) | one version: documentation (at most 8 KB), parameter schema (at most 32 KB), inputs, declared outputs, resources, `runnable`, `agent_runnable` |
 | `get_output_image` | `number`, `output` (an Output id from `list_job_outputs`, with or without `out_`), `page` (from 1, default 1) | one image of the Output's preview, as MCP image content (PNG, JPEG or WebP), and a line of text: the Job, the Output, page n of N, the type, pixel size and bytes, and whether it was downscaled (from what size) or only re-encoded as JPEG to fit the byte limit; the image is labelled as untrusted output of the job. See **Images** below. Read-only |
 | `wait_for_job` | `number`, `max_seconds` (1-300, default 120) | `{finished, state, elapsed_seconds, job, note}`: `job` (what `get_job` returns) when the Job ended. See **Following a Job** below. Read-only, idempotent |
+| `search_docs` | `query` (words, at most 200 characters) | at most 8 sections of DarkRoom's documentation (at most 2 of a page), best first: page title, section heading, `address` (the web page), `page` (for `read_doc`) and a short extract. A section needs only one of the words. See **Documentation** below |
+| `read_doc` | `page` (a `page` or `address` from `search_docs`), `offset` | one page's Markdown, at most 16 KB a call (`truncated` and `next_offset` say there is more), its title, address and `total_bytes` |
 | `list_sizes` | `usable_for` (`job`, default, or `session`), `app_id` | the Sizes you may use: id, name, resources, `default_for` |
 | `list_environments` | `usable_for` (`job`, default, or `session`), `app_id` | the Environments you may use: id, name, version, status, `default_for` (description at most 1 KB) |
 | `list_apps` | none | the interactive Apps you may start: id, name, availability, the Environments and Sizes each allows, its defaults |
-| `preview_workflow_run` | as `run_workflow`, without `idempotency_key`; `purpose` optional | what the run would be (`POST /jobs/preview`): name, resources, Environment, parameters, inputs (with where they appear in the Job), mounts, output location, `purpose` (as DarkRoom would keep it), `warnings` (one says when the hourly limit is used up); nothing is created or counted. Read-only |
+| `preview_workflow_run` | as `run_workflow`, without `idempotency_key`; `purpose` optional | what the run would be (`POST /jobs/preview`): name, resources, Environment, parameters, inputs (with where they appear in the Job), mounts, output location (`output_location_source: "saved default"` when the default was used), `purpose` (as DarkRoom would keep it), `warnings` (one says when the hourly limit is used up); nothing is created or counted. Read-only |
 | `preview_job` | as `submit_job`, without `idempotency_key`; `purpose` optional | what the custom Job would be (`POST /jobs/preview`): name, resources, Environment or image, command, inputs (with where they appear in the Job), mounts, output location (`output_location_source: "saved default"` when the default was used), `purpose` (as DarkRoom would keep it), `warnings` (also the no-folder warning, below), and `workflow_hint` when published Workflows may do what the Job does (below); refused as `submit_job` would be (for example without `agent_actions`); nothing is created or counted. Read-only |
-| `run_workflow` | `slug`, `version`, `name`, `parameters` (an object), `inputs` (`[{name, location, path}` or `{name, uri}]`, at most 20), `output_location` (a location id), `size_id` or `resources` (`{cpu, memory_bytes, gpu}`), `purpose` (required), `idempotency_key` | the new Job (number, state, workflow, resources, inputs, output location), `idempotency_key`, and `follow_command`, `follow_argv`, `follow_env` (see **Following a Job** below) |
+| `run_workflow` | `slug`, `version`, `name`, `parameters` (an object), `inputs` (`[{name, location, path}` or `{name, uri}]`, at most 20), `output_location` (a location id; default: the saved default output location, below, if the Workflow allows it), `size_id` or `resources` (`{cpu, memory_bytes, gpu}`), `purpose` (required), `idempotency_key` | the new Job (number, state, workflow, resources, inputs, output location; `output_location_source: "saved default"` when the default was used), `idempotency_key`, and `follow_command`, `follow_argv`, `follow_env` (see **Following a Job** below) |
 | `submit_job` | `command` (1-16 strings), `args` (0-256; a script may be the one item of `args` after `["/bin/bash", "-c"]`, up to 64 KiB in total, which DarkRoom checks), `environment_id` or `image`, `name`, `inputs`, `output_location` (default: the saved default output location, below), `size_id` or `resources`, `purpose` (required), `idempotency_key` | the new custom Job, `idempotency_key` and the follow command, as `run_workflow` (`output_location_source: "saved default"` when the default was used; the no-folder warning, below, in its `note`). The command runs as given, with no shell |
-| `rerun_job` | `number`, `purpose` (required: a short reason for the rerun), `idempotency_key` | the new Job (`rerun_of` set), `idempotency_key` and the follow command, as `run_workflow` |
+| `rerun_job` | `number`, `purpose` (required: a short reason for the rerun), `idempotency_key` | the new Job (`rerun_of` set), `idempotency_key` and the follow command, as `run_workflow`. It keeps the original Job's output location and never reads the saved default |
 | `cancel_job` | `number` | the Job's state (`cancelling`), or `already_finished` with its final state. Destructive |
 | `start_session` | `app_id`, `environment_id`, `size_id` (defaults: the App's), `label` (at most 80 characters), `purpose` (required), `idempotency_key` | the Session (id, state `starting`, `requested_via`) and `idempotency_key` |
 | `stop_session` | `id` | the Session's state (`stopping`), or `already_stopped`. Destructive |
 | `set_default_output_location` | `location` (a storage location id, with or without `loc_`), or `clear: true` | the saved location (id, name, `compute_path`, `job_outputs_viewable` when DarkRoom says), or `cleared`. Writes only this computer's `mcp-preferences.json`; not read-only, idempotent, not destructive. Not served with `--read-only` |
 
+**Documentation.** `search_docs` and `read_doc` read one file, `/docs/pages.json`, from the web
+address of the DarkRoom you are signed in to (the origin of the sign-in's server; no tool
+argument can change it). The pages are public, so the file is fetched **without your sign-in**: no
+token and no cookie are sent, no redirect is followed, the fetch ends after 20 seconds and a file
+over 4 MB is not read. A file of more than 2,000 pages or 5,000 sections counts as not
+available, a page whose path is over 1 KB is left out, and titles and headings are cut to 512
+bytes. Only pages under `/docs/` are used, and `page` is only looked up in the
+file, never fetched. The file is kept in memory while `darkroom mcp` runs (a documentation change is
+seen by the next run); a failure is not kept, so the next call tries again. Without the file (an
+older DarkRoom web server, any status but `200`, something that is not this file or another
+`format`, or no web address) both tools answer "documentation search is not available here". The
+search is by words: common English words are ignored, simple endings are folded ("jobs" finds
+"job"), a section needs only one word, and the page title and headings count for more than the
+text.
+
 **The default output location.** A custom Job gets an output folder (`$DARKROOM_OUTPUT_DIR`)
 only in a storage location with a `compute_path`. The server's instructions tell the assistant
-to check `default_output_location` (`list_storage_locations`) before its first custom Job and,
-if it is `null`, to ask you once where your Jobs should write, then to save your answer with
+to check `default_output_location` (`list_storage_locations`) before its first custom Job or
+Workflow run and, if it is `null`, to ask you once where your Jobs and Workflow runs should
+write, then to save your answer with
 `set_default_output_location`. The rest (offer only locations with a `compute_path`, say which
 have `job_outputs_viewable: true`, don't ask again or change it unless you say so) is in that
 tool's description.
@@ -1002,18 +1230,31 @@ tool's description.
   file renamed over it), mode `0600`. A symbolic link in its place is neither read nor
   written; a file that is malformed or larger than 64 KB counts as no default. It is not stored
   in DarkRoom.
-- `preview_job` and `submit_job` without `output_location` use it, if it was saved for the
-  DarkRoom of the current sign-in and the location still passes the same checks (looked up
-  again); otherwise they refuse before anything is sent: `No default output location: ask the
-  human which storage location their Jobs should write to (list_storage_locations; only ones
-  with a compute_path), then call set_default_output_location, and call this tool again.` An
-  explicit `output_location` always wins and leaves the saved default unchanged.
-  `run_workflow`, `preview_workflow_run` and `rerun_job` don't use it (a Workflow may restrict
-  its output locations): they keep DarkRoom's default.
-- **Repeating a submission.** When a `submit_job` that used the saved default ends with an
-  unknown outcome, its result also gives the `output_location` it sent and tells the assistant
-  to repeat the call with that `output_location` and the `idempotency_key` (so the repeat is
-  the same request even if the default changes meanwhile). A `submit_job` given an
+- `preview_job`, `submit_job`, `preview_workflow_run` and `run_workflow` without
+  `output_location` use it, if it was saved for the DarkRoom of the current sign-in and the
+  location still passes the same checks (looked up again); otherwise they refuse before
+  anything is sent: `No default output location: ask the human which storage location their
+  Jobs and Workflow runs should write to (list_storage_locations; only ones with a
+  compute_path), then call set_default_output_location, and call this tool again.` An
+  explicit `output_location` always wins and leaves the saved default unchanged. One default
+  serves both: whichever of a custom Job and a Workflow run comes first asks once.
+- **A Workflow's allowed locations.** A Workflow version may allow only some output locations
+  (`allowed_output_locations` in `get_workflow`; none listed means no restriction). Before
+  using the saved default for a run, `preview_workflow_run` and `run_workflow` read that
+  version (the one asked for, else the current one). If the saved default is not allowed,
+  they refuse before anything is sent, name the allowed locations and tell the assistant to
+  ask you which of them this run should write to and call again with `output_location`; the
+  saved default is not changed. If the version can't be read they refuse too, and never send
+  a run without a location because a check failed. An explicit `output_location` is not
+  checked by `darkroom mcp`: DarkRoom refuses it itself if the Workflow does not allow it.
+  The location needs the same as for a custom Job (a `compute_path`, `read_write`,
+  `available`): DarkRoom resolves both with the same rule.
+- `rerun_job` does not use it: it keeps the original Job's output location.
+- **Repeating a submission.** When a `submit_job` or `run_workflow` that used the saved
+  default ends with an unknown outcome, its result also gives the `output_location` it sent
+  and tells the assistant to repeat the call with that `output_location` and the
+  `idempotency_key` (so the repeat is the same request even if the default changes
+  meanwhile). A `submit_job` or `run_workflow` given an
   `idempotency_key` but no `output_location`, whose default can't be used now, sends nothing
   and says that an earlier call with that key may already have created the Job (check with
   `list_jobs`), never that nothing was created.
@@ -1248,7 +1489,7 @@ Flags:
   and the page says how to get a newer `darkroom` and which Claude Code versions are supported (all below). `local` is for
   your own computer, in your own browser (supported on macOS; Linux not yet tried); a Mac app for Apple silicon (macOS 13.3 or
   later) is released as a disk image, ad-hoc signed but not signed with an Apple identity or notarised (the first open needs a step
-  the releases README gives); there is none for Intel Macs, Linux or Windows. Nothing else differs:
+  the releases README gives); there is none for Intel Macs or Linux. Nothing else differs:
   the command lines and environments and the modes are the same (DarkRoom only is the default), and what is given to
   the model does not depend on it. What this section says of "this Session" describes `session`.
 - `--open` (only with `--context local`; off unless given; no environment variable): once the page is served, open
@@ -1376,7 +1617,7 @@ Places 4 to 7 are for macOS and Linux. Neither the file's owner nor its folder's
 place. The folders of Node version managers (nvm, asdf, Volta and the like) are not looked in: link the program into
 one of the places, or give `--claude`. Claude Code gets the environment the Assistant was started with
 (less the variables named in this section), its `PATH` included and unchanged, so a program installed with npm whose
-launcher needs `node` works only if `node` is on that `PATH`. The Assistant installs and updates nothing.
+launcher needs `node` works only if `node` is on that `PATH`. The Assistant installs and updates no engine.
 
 Its directory is `$DARKROOM_ASSISTANT_DIR`, default `~/.darkroom/assistant` (0700): `config/`
 (the assistant's DarkRoom sign-in, 0600 files), `work/` (Claude Code's empty working
@@ -1401,8 +1642,8 @@ none) it exits 1 as without `--open`. The system releases the lock however the h
 file left behind means nothing and need not be removed (do not remove it while an Assistant runs). `--context
 session` takes no lock and does not look for one, so it does not stop a `local` one on the same directory either,
 nor the reverse. Other programs that use the directory (the Assistant's own `darkroom mcp`, a `darkroom` sign-in
-you run with its `config/`) do not take it. Linux, macOS and FreeBSD; on Windows, where
-the Assistant does not run yet, there is no lock and a note says so.
+you run with its `config/`) do not take it. Linux, macOS, FreeBSD and Windows; on any other
+system there is no lock and a note says so.
 
 **Stopping.** Ctrl-C or SIGTERM ends the replies in progress and saves them (at most 10 seconds), and cancels the
 short-lived programs the Assistant started for itself: its own `darkroom mcp` for a preview or "How this was made",
@@ -1418,9 +1659,13 @@ seconds) and for requests in progress (at most 5 more seconds) before it exits.
   that holds the other end of a pipe, so that if it dies the Assistant stops. Given with standard input at `/dev/null`
   it therefore stops at once. End of input before the page is served ends the startup, exit status 0. Refused (exit
   status 2) when standard input is a terminal. No program the Assistant starts gets this standard input.
-- `--events-fd N` (macOS, Linux and FreeBSD, not Windows; not with `--open`, a usage error, exit status 2): one JSON line is written to the already open descriptor N whenever the
-  state changes. N must be 3 or higher, open, and the writing end of a pipe (otherwise exit status 2), and `--base-path`
-  short enough for a line to stay under 512 bytes. The descriptor is closed to everything the Assistant starts. The
+- `--events-fd N` (not with `--open`, a usage error, exit status 2): one JSON line is written to the already open descriptor (macOS, Linux and FreeBSD) or handle (Windows) N whenever the
+  state changes. N must be open and the writing end of a pipe (otherwise exit status 2): a descriptor of 3 or higher; on Windows a handle value (in decimal, a multiple of 4, 4 or higher) that is not
+  a standard handle and that the starter made inheritable (one the Assistant opened itself is refused). A Windows starter creates an anonymous pipe
+  whose buffer is at least 4096 bytes (64 KiB advised: a line is written whole only with a large enough buffer; with a buffer of a few bytes half a line can be written and the events then stop),
+  makes only the writing end inheritable (the reading end is not), starts the Assistant with `CreateProcess` with `bInheritHandles` true and a
+  `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` holding the standard handles and the writing end, passes its value, and closes its own copy of the writing end after the start. From C#, `CreateProcess` needs `EXTENDED_STARTUPINFO_PRESENT` with a `STARTUPINFOEX`, and every handle in the `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` (the standard handles too) must itself be inheritable, or `CreateProcess` fails with `ERROR_INVALID_PARAMETER`. A pipe that already holds data is refused (give a new, empty one). `--base-path` must be short enough for a line to stay under 512 bytes. The descriptor or handle is closed to everything the Assistant starts
+  (on Windows the Assistant clears its inherit flag first thing, before anything is started). The
   last line is always the current state; no reply waits for the reader; after a broken pipe nothing more is written.
   Nothing but the fields below is written. A reader ignores unknown events and fields; `v` changes only for an
   incompatible change.
@@ -1637,7 +1882,12 @@ with exactly that product token is drawn for the app (`data-app="mac"` on its ro
 that serves as the window's title bar, only content selectable, update notices that ask for a newer app, and the two
 fragments by which the app's menus open a new chat (`#app-new-chat`) or Settings (`#app-settings`), each only what its
 button does, and nothing over a dialog or the setup guide. Anything can send that name: it selects appearance, wording
-and those fragments only; no permission, check or API answer depends on it.
+and those fragments only; no permission, check or API answer depends on it. The newer-version notice there has no releases
+link. Where the app has told its `darkroom` the identifier of its folder (`DARKROOM_MAC_APP_ID`, see **In the Mac app** under
+`darkroom update`) it holds the **Update** button as elsewhere: the sealed app is never modified, the new `darkroom` is put in the
+app's own folder and used at the next start, and the page says "Quit DarkRoom Assistant and open it again to use it" where it would
+say "restart darkroom assistant" (the server says which with `"app": true`). Where it has not (reason `app`: a bundled `darkroom`
+that was not told, such as one run from a terminal), the notice says the app is updated by installing a newer app.
 
 **Seeing it again.** **Settings → General → Set up again** closes Settings and opens the guide at **Welcome**. The terms
 and the notices accepted at their current versions show as accepted (nothing to tick), and the guide can be closed at
@@ -1887,13 +2137,13 @@ place in the page to type one, and the key never enters the page, a message, the
   sentence that says to run `darkroom storage login`; the assistant then sends nothing to the storage.
 - **The engine is kept from your DarkRoom folder.** In an unlocked chat of Claude Code the assistant adds deny rules for reading
   that folder (which also holds your own sign-in) to the chat's `--settings`: `Read(//folder/**)` for the file tools (also in any
-  case on macOS), and, where the chat runs in Claude Code's sandbox (a confined Workspace chat on your own computer), the folder in
+  case on macOS and Windows; on Windows the path is written in Claude Code's documented POSIX form, `Read(//c/<your profile folder>/.darkroom/v2/**)`), and, where the chat runs in Claude Code's sandbox (a confined Workspace chat on your own computer), the folder in
   the sandbox's `denyRead`, so that shell commands are kept from it too. **Not covered, plainly:** the rules above stop Claude Code's own file tools and, in a confined chat on your own computer, shell
   commands that read the folder. They do **not** stop an unlocked chat from getting the secret through a shell: (a) in an
   unlocked chat that is not confined, and in every chat in a DarkRoom Session, which has no sandbox, shell commands run
   unrestricted and only the file-tool rule applies (`cat` of the file works); (b) `darkroom storage setup aws` and `rclone` write
   copies of the key outside the folder (`~/.aws/credentials`, the rclone configuration), which no rule here covers; (c) the
-  command line's own commands that print it (`darkroom storage setup env`, `credential-process`) can be run by that shell. An
+  command line's own commands that print it (`darkroom storage setup env`, `credential-process`) can be run by that shell. **On Windows** there is no sandbox at all: the guard is these Read deny rules only, and `type` or a PowerShell command in an unlocked chat reads the folder (a `DARKROOM_CONFIG_DIR` that is not a plain local drive path (for example a UNC, device or volume path, a link that resolves to one, a relative or trailing-slash path, or one with a `* ? [ ] ( ) { }` character) is refused and the chat is not started, with a message that says to use a folder on a local drive such as `C:\Users\you\.darkroom\v2`; a folder reached through a junction or link is denied under its real place as well as as given, found with the system's final path). Other Windows names for the same folder (8.3 short names such as `DARKRO~1`, trailing-dot names, `\\?\` and `\\localhost\c$` forms, non-ASCII case variants) may not be matched by these string rules: how Claude Code canonicalises Windows paths is not verified (CLI-WINDOWS-KEYGUARD-ALIASES). An
   unlocked chat can read your files, as it always could, and says so in its setup text. **Codex has no such rule at all:** no
   Codex setting denies reading one folder without replacing your own sandbox choice, so DarkRoom does not set one (decision of
   the owner, 2026-12-12, recorded as ASSISTANT-S3-CODEX-KEY-READ); an unlocked Codex chat can read the folder like any file of
@@ -2588,21 +2838,79 @@ sent. How to update ↗"), and no message can be sent (`POST api/messages` answe
 the assistant's `darkroom mcp` would refuse to run, as every API command does below the minimum.
 **How to update ↗** is an ordinary link, opened in a new tab, to the Install section of the releases page
 (`https://github.com/eddienko/darkroom-cli-releases#install`, written in the page, never taken from a server); the page
-gives no commands of its own. In the Mac app the notices keep the version numbers, have no link and say the app is
-updated by installing a newer app. A running assistant keeps the version it started with until it is stopped.
+gives no commands of its own (outside the Mac app and, in `--context local`, behind an **Update** button, below). In the Mac app the notices keep the version numbers, have no link and say the app is
+updated by installing a newer app where the Update button is not offered (below). In the installed Windows app the notices say the same and link the releases page
+(`https://github.com/eddienko/darkroom-cli-releases/releases`, written in the page), and there is no Update button. A running assistant keeps the version it started with until it is stopped.
 With `DARKROOM_SKIP_VERSION_CHECK=1` in the assistant's environment the error is shown but
 messages are sent (`darkroom mcp` then runs, as the update check allows). With
 `DARKROOM_NO_UPDATE_CHECK=1` no newer version is shown (About says notices are off); the
 minimum is handled all the same. If `GET /config`
-fails, nothing is shown; About says "Could not check for updates." Nothing is ever downloaded
-or updated, and the server never supplies a download address.
+fails, nothing is shown; About says "Could not check for updates." The checking itself never
+downloads or updates anything, and the server never supplies a download address.
+
+**The Update button (`--context local` only).** Behind the latest, when this darkroom can update itself where it
+is, the notice (the banner, and Settings → About) also holds an **Update** button. It runs the same code as
+`darkroom update` (one engine, `pkg/selfupdate`): the same download from the fixed releases address, the same
+checks, the same install and `<name>.previous`, the same lock (`update.lock` in your own darkroom configuration
+directory, not the assistant's, so the button and a `darkroom update` in a terminal never run together). It is never automatic: pressing the button is the
+only thing that starts it. The button opens a confirmation in the page that says what will happen: the version,
+where it is downloaded from (the file and its `checksums.txt` at the releases address), which file it replaces
+(the path of this darkroom) and where the old one is kept, that a restart is needed, that no chat or reply is
+stopped, and that the checksum guards against a damaged download, not a compromised release (releases are not
+signed). Cancel and Escape do nothing. Confirmed, the page shows the step (asking DarkRoom, starting, checksums,
+downloading with its progress, checking, putting in place) and then the result: "Updated to X", with the advice to
+restart darkroom assistant before you go on (in the Mac app: "Quit DarkRoom Assistant and open it again to use it", and the confirmation says that
+the new copy goes to the app's own folder, that the app itself is not modified, and that deleting that file goes back to the bundled version). The page restarts nothing and stops nothing: this assistant keeps
+running its old code until it is stopped (Ctrl-C in its terminal) and started again, **but the tools it starts from
+now on (such as `darkroom mcp`) may already be the new version**, so restarting before you go on is recommended; a
+reply being written or a chat is never interrupted. The step is shown in the notice and read out once, as "Updating
+to X…"; the result (or the failure) is read out once, by the banner, or, when Settings is open or the banner was
+dismissed, by the page's status line. A download bar is shown only where the size is known (no animated bar). If
+the page loses contact with the assistant while an update runs, it says so and to reload the page. After a success the button is gone (a second update would replace the `<name>.previous` that a
+rollback needs); a failure says why (the version you have is unchanged, as with the command), the notice returns
+and the button, now **Try again**, works again. Rollback stays `darkroom update --rollback`; the button never
+rolls back. A result stays in the assistant until it stops, so a page loaded again shows it.
+
+The button is offered only when `GET api/update` says an update can be made. When it cannot, the notice says
+why in plain words, keeps **How to update ↗**, and has no button: notices off (`DARKROOM_NO_UPDATE_CHECK=1`) have
+no notice at all, and a development build has the notice as before, with no button and no added words; in a Session
+(`--context session`) nothing is offered and the page never asks; where the Session variables of `darkroom update`
+are set in a local assistant the notice says that this computer is taken for a Session and to unset them; this darkroom inside a Mac
+application bundle (`….app/Contents/…`) that was not told the app's identifier is "updated by installing a newer application" (the Mac
+app's own page then says the app is updated by installing a newer app; where it was told, the button is offered, as under
+**In the Mac app**); a folder that cannot be
+written says so and that `darkroom` never asks for more rights, with the **How to update ↗** link (the page does not
+print the manual steps: `darkroom update` does, and so does the 409 answer of `POST api/update`); a darkroom that
+cannot find your own configuration folder (where the update lock is kept: the assistant's own folder is not used
+instead) offers no button and says so;
+on Windows it says to run `darkroom update` in a terminal (a running program cannot be replaced); a program that
+is not a regular file, or a system with no published build, says so.
+
+`GET api/update` (local context only; elsewhere 404) answers `{"available","reason","message","current","latest",
+"newer","source","checksums","destination","previous","app","running_copy","state","version","step","done","total","result"}` (`running_copy`: true when this darkroom is the app's own copy itself; `app`: true when
+`destination` is the Mac app's own copy, which keeps no `.previous` until it is replaced; `previous` is then empty or its `.previous`): `reason`
+is one of `development`, `notices_off`, `session`, `none`, `up_to_date`, `platform`, `windows`, `app`,
+`destination`, `read_only`, `running`, `updated`; `state` is `""`, `running`, `done` or `failed`; `step` is `check`,
+`lock`, `checksums`, `download`, `verify` or `install` (with `done` of `total` bytes in a download; `total` -1 when
+not known). It changes nothing on this computer: whether the folder can be written is asked of the system
+(`access`), not tried. `POST api/update` (`{"version":"X.Y.Z"}`, the version the page showed; any other field is 400)
+is protected as every state-changing request is: the page's token, `Sec-Fetch-Site: same-origin`, the page's own
+`Origin`, a JSON body and an allowed Host, so a page from another site cannot start an update. It asks DarkRoom
+again which version it announces now, as the command does: when that is not the version given, or not newer, or an
+update cannot be made here (the same refusals as above, or the folder cannot be written), it answers 409 and
+changes nothing (a stale notice is refreshed, so reloading the page shows the new one); when DarkRoom cannot be
+asked, 502. One update runs at a time (a second start while one runs answers 409) and, once one succeeded, no other
+runs in this assistant (409). It answers 202 at once; the work runs in the background of the assistant and the
+page reads `GET api/update` every second. The client never sends an address or a path: only a version number, which
+is used as the tag and file name of the fixed releases address after it matches the version pattern. Stopping the
+assistant ends a download in progress and removes its temporary file.
 
 **The page** is plain HTML, CSS and JavaScript, embedded. Model text is never HTML in the page: the server
 turns it into paragraphs, lists, tables (built as table elements, cells through the same
 rules), code, emphasis and links (ordinary links that open in a new tab
 with no confirmation, the address as their tooltip; http and https only), and figures, each in a sealed frame of its own
 (**Figures and DarkRoom's skills**, below); images are shown only from
-`get_output_image` results and unlocked Claude Code's `figure-file` blocks (PNG or JPEG, as `blob:`). Tool results are always labelled as
+`get_output_image` results and unlocked Claude Code's `figure-file` blocks (PNG or JPEG, as `blob:`). An output image may also be a WebP (checked by its `RIFF`/`WEBP` signature and declared type, at most 8 MB as any image; `get_output_image`'s own limits are lower). An animated WebP is never given to an `<img>`: the page draws its frames on a canvas, so that **Pause animation** / **Play animation** (under the image and in the full-size view) holds and resumes on the frame shown, and it does not start for a reader whose system asks for reduced motion. One the page cannot take apart (or of more than 16 million pixels, or with a frame whose picture is not of the frame's size) is said not to be shown; an animation of a single frame is shown as a still image. Claude Code itself turns a large image from a tool, an animation among them, into a still JPEG (as 2.1.346 does), saves the original beside its transcript and names it in a part of its own after the image; for a DarkRoom tool's result of one image, when that part is exactly `[Image: source: PATH]`, the last of the result, and PATH is this session's own saved copy (`~/.claude/projects/<x>/<session>/tool-results/mcp-darkroom-blob-….webp`, a regular file with no second name (hard link), reached through no link below `~/.claude/projects`, at most 8 MB; not read where names can't be counted, as on Windows) and an animated WebP, the page is given the original instead. Anything else, and any other engine, leaves the image as it came; a Claude Code whose configuration folder is not `~/.claude` shows the still. The still is kept beside the original in the saved conversation and takes its place, oldest first, before anything else is dropped to keep the file under its size limit. Chats saved before this keep their stills. Tool results are always labelled as
 data, never instructions. Headers on every response: `Content-Security-Policy: default-src
 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self';
 frame-ancestors 'self'; base-uri 'none'; form-action 'self'`, `X-Content-Type-Options:
@@ -2640,7 +2948,7 @@ accepted, and it is kept while the guide is under way),
 `chat_engine_mark` a boolean, `appearance` `system`, `light` or `dark` (else 400); the answer always has `chat_engine_mark` and
 `appearance`, and the state has `appearance`; with `use_engine` the
 answer also has `engine_stopped`, the replies that turning it off stopped), `POST api/updates/dismiss` (`{"version"}`: the
-newer version announced now, else 409), `POST api/signin`, `POST api/signin/cancel`,
+newer version announced now, else 409), `GET|POST api/update` (`--context local` only: the Update button, above), `POST api/signin`, `POST api/signin/cancel`,
 `POST api/signout`, `GET|DELETE api/conversations`, `GET|DELETE api/conversations/ID`,
 `POST api/conversations/ID/stop`, `POST api/conversations/ID/model` (`{"model"}`, for Claude Code also `"default"`;
 409 while a reply is being written), `POST api/conversations/ID/ask` (`{"ask":"always"|"risky"|"never"}`; 409 while a
@@ -2917,7 +3225,7 @@ stopped (tool-call or time limit: the block may be unfinished); it is offered in
 answers an attachment (`application/zip`, `Content-Disposition` with `TITLE-tutorial.zip` made as the export names its files, `Cache-Control: no-store`,
 `X-Content-Type-Options: nosniff`). It refuses (409) while a reply is being written in that conversation, a block that was not closed and a reply
 stopped by a limit; 404 for an unknown conversation or block; 413 for a block over 256 KB. The zip holds exactly `tutorial.md` and `images/NN.ext`
-(NN from 01; `.png` or `.jpg` from the image's own first bytes): no name comes from the model.
+(NN from 01; `.png`, `.jpg` or `.webp` from the image's own first bytes): no name comes from the model.
 
 `tutorial.md` is the block's text as the model wrote it, after the export's own scrubber (the Assistant's folder and the engine's session id),
 with two changes: its image lines, and the part the program adds at the end. Line ends (CR, CRLF, NEL, LS, PS) are first made `\n`, and every leading byte order mark is dropped. **The model's text contains no HTML, no image, no Vue interpolation, no attribute block and no front-matter code**, whatever its fences,
@@ -2935,20 +3243,20 @@ backslash and flagged. Links, emphasis, lists, tables and other Markdown formatt
 flagged. The only image is a line (at most three spaces of indentation) that is exactly
 `![alt text](<image: job JOB | output NAME | page N>)` and nothing else, with no bracket, backslash or backtick in the alt text (the alt text is made text
 like the rest). Such a line is resolved against **this conversation's** `get_output_image` results only (that tool, with a Job number; never another tool, a folder tool or another
-conversation), by Job, output and page written exactly as in the call, and packed as `![alt text](images/NN.ext)` when it is a PNG or JPEG by its first
+conversation), by Job, output and page written exactly as in the call, and packed as `![alt text](images/NN.ext)` when it is a PNG, JPEG or WebP by its first
 bytes; the same bytes under two references are one file. If it does not resolve (no match, not held any more because of the saved history's
-size limit, two different images for the same reference so none is used, not a PNG or JPEG, or a cap) the line becomes `[image not included: alt text]`
+size limit, two different images for the same reference so none is used, not a PNG, JPEG or WebP, or a cap) the line becomes `[image not included: alt text]`
 with the reason in the program's part; any other image form is text, as above. Only one thing about fences is tracked, only to keep the program's part out of
 the model's code: a fence opened at column 0 and left open is closed by the program. Lines that could open a fence inside a list or a quote, or indented,
 get a backslash before the fence characters. Caps: at most 50 images, 20 MB of images and 24 MB for the .zip (over one, images are left out with a line saying
 which, never a refusal), and 256 KB for the block.
 
 After the model's text, a thematic break and a part headed **"Added when this file was made:"**, written by the program, says: which images were packed (each
-with its step heading and alt text, "May show real data: replace or confirm."); which were left out and why; placeholders left to fill in; and
+with its step heading and alt text, "May show real data: replace or confirm."); which were left out and why; a flag for each packed image that is animated (the docs site will play it with no Pause, whatever the reader's reduced-motion setting); placeholders left to fill in; and
 **flags** (nothing is removed) for email addresses, web addresses (`http:`, `https:/…`, `//host`, `www.`), `data:` addresses, `s3://` paths, absolute and relative paths (`/…`, `~/…`, `C:\…`, `./…`, `../…`), a Job number that appears in this
 conversation's tool calls (as "Job N", "#N" or a bare number of four digits or more), any `<` followed by a letter, `/`, `!` or `?`, an HTML comment opening, text that
 imitates that heading, double opening braces, and invisible or direction-changing characters (zero-width, soft hyphen, direction controls; the other patterns are then looked for with them removed), each with its line (at most 40 listed). Every piece of the model's text repeated there (a key, an alt text, a step heading, the text of a flag) is in a code span, made harmless as above (`<` is `‹` there). The flags are pointers, not
-a guarantee: they look for those patterns only, do not find names, places or real data in an image, and the person who publishes the tutorial still reads it all. Known limits for publishers: the docs site's build may refuse some honest tutorials (the packed images are `.png` or `.jpg` under `images/NN`, and its image rule accepts only `.webp`; aligned tables, and headings that contain text like `onX=`, trip its CSP guard). Figures are not included. The tutorial.md files were checked against VitePress's default Markdown pipeline (its Markdown plugins and front matter reader, then Vue's server renderer; the test does not run the docs site's own image rule, deployment rule or CSP guard) by an opt-in test (`DARKROOM_DOCS_SITE_DIR=…/darkroom-web/docs-site go test ./pkg/assistant -run TutorialRealDocsStack`; it is not part of the default suites). Not
+a guarantee: they look for those patterns only, do not find names, places or real data in an image, and the person who publishes the tutorial still reads it all. Known limits for publishers: the docs site's build may refuse some honest tutorials (its image check accepts only `.webp` names, so a packed `.png` or `.jpg` is refused; a packed `.webp` passes the name rule, but, as any picture the docs' screenshot tool did not make, only once the publisher gives it a `"By hand: …"` title; an animated WebP plays there with no Pause and whatever the reader's motion setting; aligned tables, and headings that contain text like `onX=`, trip its CSP guard). Figures are not included. The tutorial.md files were checked against VitePress's default Markdown pipeline (its Markdown plugins and front matter reader, then Vue's server renderer; the test does not run the docs site's own image rule, deployment rule or CSP guard) by an opt-in test (`DARKROOM_DOCS_SITE_DIR=…/darkroom-web/docs-site go test ./pkg/assistant -run TutorialRealDocsStack`; it is not part of the default suites). Not
 tried against a real model: whether a model writes the image grammar reliably is not established.
 
 **Export as…** Each conversation's menu (in Recents, and the `…` menu next to the title in the
@@ -2959,7 +3267,7 @@ holding `TITLE.md` and `TITLE.json`) and **Self-contained HTML** (one `TITLE.htm
 conversation shows: Job names, commands, file paths, log lines and images from DarkRoom. Check
 it before you share it." and a summary of what it holds (messages, tool uses and images, with
 their counts, and the images that become placeholders: the server counts separately the images included,
-those past the limit, those not PNG or JPEG, and those no longer in the saved conversation). The export is built from the saved
+those past the limit, those not PNG, JPEG or WebP, and those no longer in the saved conversation). The export is built from the saved
 conversation (a reply still being written is exported as it stands, marked "(unfinished)"):
 the title, created and last-updated times, the model(s), "Exported from DarkRoom Assistant",
 the user's messages and Claude's replies in order, the tool uses (with details, their
@@ -3002,7 +3310,7 @@ light and dark, readable when printed, tool details in `<details>`, figures (an 
 `<img>` of a `data:image/svg+xml` URI: an image loads and runs nothing, hover titles are lost; an
 HTML figure in an `<iframe sandbox="" srcdoc="…">` with no permission at all, which keeps the
 export's own policy; both sanitised as in the page, with no link: exports keep none), and images as `data:` URIs,
-PNG or JPEG only (checked by their first bytes), up to 20 MB of images in all: past that, or
+PNG, JPEG or WebP only (checked by their first bytes; an animated WebP is inside a closed `<details>`, which the reader opens to play it and closes to hide it, as the file has no script), up to 20 MB of images in all: past that, or
 with Include images off, an image is a placeholder. Images come only from the saved
 conversation; one it no longer holds (its images are left out first to stay under its size
 limit, the result's text is kept) is a placeholder, and nothing is fetched again; a result
