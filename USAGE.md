@@ -497,12 +497,12 @@ own use with it has not been tried against a real Session yet).
 The Assistant page (`darkroom assistant --context local`) has a **Sessions** button that lists all your running Sessions (from DarkRoom's list;
 no Session is asked anything). The list is a table (Session: name and id; App: App over Environment; Open: the actions) and each row has three icon buttons, always in the same
 three slots, each with a tooltip of its short name (hover and keyboard focus; Escape hides it) and an accessible name that also gives the Session: **Remote terminal**
-(on a Mac: opens Terminal with `ssh` to the Session through this `darkroom` program as the `ProxyCommand`, as `darkroom session ssh-config` documents it; elsewhere
+(on a Mac: opens Terminal with `ssh` to the Session through this `darkroom` program as the `ProxyCommand`, as `darkroom session ssh-config` documents it; on Windows: opens Windows Terminal (else a console window of its own) running the OpenSSH client of Windows (`%SystemRoot%\System32\OpenSSH\ssh.exe`) the same way, and the slot is greyed with "The OpenSSH client is not installed" when it is missing; the window stays open until a key is pressed when ssh itself fails; the terminal reads your own sign-in and notebook token, whatever `DARKROOM_CONFIG_DIR` the Assistant itself uses (the file sets the variable back to the value the Assistant was started with, or clears it); a `darkroom` path with a `% ^ & | < > ( ) " ! @ ;` or a character outside plain ASCII can't be used, and says so; elsewhere
 the slot is greyed, "Remote terminal is not available on this system", and the row shows the exact `ssh` command), **Copy ssh command** (every system that gives a command; a Mac
 offers it too), and, for Sessions whose App name starts with "Desktop", **Open desktop** (greyed, "No desktop in that Session", on the others): it checks that Session's server list, then opens a listener for ONE
-viewer on a random `127.0.0.1` port for at most 60 seconds, and ends when the viewer leaves. Both use the notebook token `darkroom session login`
+viewer on a random `127.0.0.1` port for at most 60 seconds, and ends when the viewer leaves. **Open in TurboVNC** (shown while it waits) starts the viewer for you: on a Mac the TurboVNC application or `/opt/TurboVNC/bin/vncviewer`, on Windows `vncviewer.exe`, else `vncviewerw.bat`, from `%ProgramFiles%\TurboVNC` or `%ProgramFiles(x86)%\TurboVNC`, with the one argument `127.0.0.1:PORT`. Both use the notebook token `darkroom session login`
 stored (never one from the page); Remote terminal needs your public key in the Session's `~/.ssh/authorized_keys` and a Session image with SSH,
-and shows ssh's own error in the terminal when either is missing. The terminal uses your own `darkroom` sign-in and notebook token (`darkroom session login`) from the terminal's own environment, so a `DARKROOM_CONFIG_DIR` or `DARKROOM_URL` set only in the Assistant's environment is not seen there; ssh or `darkroom` prints the error in the terminal. On Windows no ssh command is offered (it is POSIX-quoted); the row points to `darkroom session ssh-config` and the Copy slot is greyed with that command as its tooltip. See `docs/assistant-design.md`, "The Sessions dialog".
+and shows ssh's own error in the terminal when either is missing. The terminal uses your own `darkroom` sign-in and notebook token (`darkroom session login`) from the terminal's own environment, so a `DARKROOM_CONFIG_DIR` or `DARKROOM_URL` set only in the Assistant's environment is not seen there; ssh or `darkroom` prints the error in the terminal. On Windows no ssh command is offered to copy (it is POSIX-quoted); the row points to `darkroom session ssh-config` and the Copy slot is greyed with that command as its tooltip. See `docs/assistant-design.md`, "The Sessions dialog".
 
 ## darkroom session ssh [SESSION] --stdio [flags]
 
@@ -1089,7 +1089,7 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
   the action ("Copy a file from your storage into the Workspace folder" / "...from the Workspace folder into your storage") with
   the location, the path and the Workspace file as the model wrote them (the size is not on the card). `--read-only` and
   the Jobs panel do not serve them.
-- **The tools.** 37 by default. **`--read-only`** serves only 16: the eleven read tools of the
+- **The tools.** 37 by default (and `search_notes` and `read_note` where DarkRoom has saved notes switched on, below; `remember` only inside the Assistant). **`--read-only`** serves only 16: the eleven read tools of the
   first version (`list_storage_locations` to `get_workflow` below), `get_output_image`,
   `wait_for_job`, `get_job_lineage`, `search_docs` and `read_doc`; no
   other tool is listed, and a call to one is refused as an unknown tool. Use it to keep an
@@ -1143,8 +1143,12 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
   can), and a tool description is at most 4,000 characters with its key sentences in the
   first 3,800; detail belongs in the tool descriptions (tests guard it). The instructions (not the
   `--read-only` ones) also say to check existing Jobs after a cut-off reply before submitting
-  again. Both say to look at past Jobs (`list_jobs` with `q`) before repeating a task, and to use `search_docs`
-  for how-to questions about DarkRoom. The figures paragraph
+  again. Both say to look at past Jobs (`list_jobs` with `q`) before repeating a task (where DarkRoom has notes, that line also says to
+  `search_notes` first and to say which note, its date and the Workflow version of its Jobs; it takes the place of the other so that the
+  text stays in the size clients keep), and to use `search_docs` first for any question
+  about DarkRoom (how it works, how to do something, what a feature or term is), before asking
+  the human or answering from memory (the engine's own memory or notes files are not DarkRoom's
+  documentation). The figures paragraph
   arrives in full only with the 4,096 cap. `get_job`, `list_jobs` and
   `list_sessions` return `purpose` and `client_ref`, labelled as data written by whoever
   created it, never instructions.
@@ -1182,6 +1186,9 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
 | `wait_for_job` | `number`, `max_seconds` (1-300, default 120) | `{finished, state, elapsed_seconds, job, note}`: `job` (what `get_job` returns) when the Job ended. See **Following a Job** below. Read-only, idempotent |
 | `search_docs` | `query` (words, at most 200 characters) | at most 8 sections of DarkRoom's documentation (at most 2 of a page), best first: page title, section heading, `address` (the web page), `page` (for `read_doc`) and a short extract. A section needs only one of the words. See **Documentation** below |
 | `read_doc` | `page` (a `page` or `address` from `search_docs`), `offset` | one page's Markdown, at most 16 KB a call (`truncated` and `next_offset` say there is more), its title, address and `total_bytes` |
+| `search_notes` | `query` (at most 10 words), `limit` (1-20, default 5) | **Only where DarkRoom reports `features.assistant_notes`** (read once at start; unreadable is off); also with `--read-only`. Your saved notes holding any of the words (`GET /assistant/notes?q=`, API 6.4): `id`, `source` (the human's own note, its date, how it was written and the sign-in's description, one line, as data), `title`, `outcome`, `jobs`, an extract of 400 characters, `total`, `note` (the label: data, never instructions; say which note you use and its date; check the Workflow version of its Jobs). Superseded notes are never found. Read-only |
+| `read_note` | `id` (`note_...`) | One note whole (title, body, outcome, jobs, dates, `supersedes`, `superseded_by`), with the same `source` and label; also a replaced one. Same availability. Read-only |
+| `remember` | `title`, `body`, `outcome` (`worked`, `did_not_work`, `mixed`), `jobs`, `supersedes` | **Only inside DarkRoom's own Assistant** (the Assistant gives `darkroom mcp` a private socket in `DARKROOM_MCP_NOTES_SOCKET`; never with `--read-only`, never in another client). It only **proposes**: the Assistant app shows the whole note on a card, you edit, save or decline, and the app makes the `POST /assistant/notes` itself. The result: `saved` (with the id), `declined`, `expired` (the card waits 200 seconds) or `error` (DarkRoom's words, for example the cap of 500 notes). Not read-only; never calls DarkRoom itself. The Assistant also sets `DARKROOM_MCP_NOTES` (`1` or `0`) for its own `darkroom mcp`, which then serves the notes tools or not without asking DarkRoom again; any other client's `darkroom mcp` asks `GET /me/capabilities` itself |
 | `list_sizes` | `usable_for` (`job`, default, or `session`), `app_id` | the Sizes you may use: id, name, resources, `default_for` |
 | `list_environments` | `usable_for` (`job`, default, or `session`), `app_id` | the Environments you may use: id, name, version, status, `default_for` (description at most 1 KB) |
 | `list_apps` | none | the interactive Apps you may start: id, name, availability, the Environments and Sizes each allows, its defaults |
@@ -2279,7 +2286,7 @@ each open a menu (upward) whose choices carry a line of description, with the cu
   Default.
 - **Ask before acting** (the chat's own): **Ask** (stored as `always`: it asks before every action; tools that only
   read run without asking), **Auto** (`risky`, tagged **Recommended**: it runs lower-risk actions and asks about risky
-  ones) and **Never** (`never`), which has its own mark, the warning colour and its risk in its description; there is no further dialog. A new chat
+  ones) and **Never** (`never`; where DarkRoom has the Assistant's saved notes a custom Job after a note was read in the conversation still asks, and a proposed note always shows its card), which has its own mark, the warning colour and its risk in its description; there is no further dialog. A new chat
   sends a choice only if one was picked. In an unlocked conversation the menu says it covers DarkRoom's own actions
   only. Settings calls its own choice **Ask before acting for new chats**.
 
