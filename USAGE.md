@@ -598,9 +598,9 @@ stored file (expired: refused, with advice). Nothing changes when the first two 
 stored token, read again at each call, so `rotate` and `revoke` apply at once. The assistant gives `darkroom mcp` (and nothing
 else) the directory of your own CLI (`DARKROOM_NOTEBOOK_KEY_DIR`) and, only for a chat on your own computer,
 `DARKROOM_MCP_CONTEXT=local`: the tools **refuse everywhere else**, so with `--context session` (the assistant inside a Session) and in
-a `darkroom mcp` run by hand without that variable. **Plainly:** (a) an unlocked chat and a Codex chat can read the token file
-with their own tools (the deny rule that keeps Claude Code's file tools out of your DarkRoom folder covers it in unlocked Claude
-chats, but a shell command or Codex is not stopped, as for the storage key); (b) the token reaches **every** running Session you
+a `darkroom mcp` run by hand without that variable. **Plainly:** (a) an unlocked chat can read the token file
+with their own tools (nothing reliably keeps an unlocked Pi out of your DarkRoom folder, as for the storage key; the shipped `block-dirs.ts` is a best-effort guard only, see **Pi is not kept from your DarkRoom folder**: **Reading your object storage** under
+`darkroom assistant`); (b) the token reaches **every** running Session you
 have, terminals included, though these four tools use only the Jupyter file interface (the contents API and `files/`), never a
 terminal, a kernel or anything that runs code; (c) they take any one of your running Sessions, not only ones an assistant started
 (owner decision), found through DarkRoom's own list before the token is sent anywhere, and the token goes only to that Session's
@@ -1071,17 +1071,19 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
 - **Copying one file to or from the Workspace folder.** `storage_download` (an object to a NEW file) and `storage_upload`
   (a file to a NEW object) use the same key, read fresh at each call, with the same one-sentence refusals for a missing,
   expired or foreign key. The local side is **the chat's Workspace folder only**: `darkroom assistant` gives its `darkroom mcp`
-  that folder (resolved) in `DARKROOM_MCP_WORKSPACE` (never the engine's environment; a value of it in your own environment is
-  removed), and `local_path` is resolved against it, symbolic links followed. A path that lands outside it (`..`, an absolute
+  that folder (resolved) in `DARKROOM_MCP_WORKSPACE` (not in the engine's environment, **except for an unlocked Pi chat in a
+  Workspace**, whose Pi process has it and its other per-chat values in its own environment, which Pi's own tools can read; a value
+  of it in your own environment is removed), and `local_path` is resolved against it, symbolic links followed. A path that lands outside it (`..`, an absolute
   path elsewhere, `~`, a link that leads out) is refused with one sentence, and so is anything inside the folder where the
   command line keeps your sign-in and key (even if that folder lies inside the Workspace), any name that starts with a dot
-  (`.git`, `.ssh`, `.env`) and `CLAUDE.md` or `AGENTS.md`. With no usable Workspace folder (a chat in no Workspace, or a locked
-  chat whose Workspace files are not trusted) both tools refuse. **Never overwrites, never deletes:** a download refuses an
+  (`.git`, `.ssh`, `.env`) and `CLAUDE.md` or `AGENTS.md`. With no usable Workspace folder (a chat in no Workspace, or a **locked** chat:
+  with Pi a locked chat in a Workspace gets no folder, whatever an earlier version trusted) both tools refuse; an **unlocked Pi chat in a
+  Workspace** has its Workspace's folder. **Never overwrites, never deletes:** a download refuses an
   existing local file (and makes no folder); an upload refuses an existing object, a folder of that name, or an object where a
   folder would have to be (looked up first, as `darkroom storage cp` does: the gateway has no conditional write, so a writer that
   slips in between the look-up and the upload is not detected). A download is written to a private (0600) temporary file in the
   destination folder (the finished file keeps mode 0600) and put in place without replacing anything; failure, a cancel or the time limit remove it. An upload that
-  fails or is cancelled aborts its multipart upload. One regular file, at most 256 MB each way, 5 minutes per call (below Codex's own tool timeout, which a test pins) (the CLI's own
+  fails or is cancelled aborts its multipart upload. One regular file, at most 256 MB each way, 5 minutes per call (the CLI's own
   multipart code, 8-MiB parts, sent one after the other). The result is one short fact (what was copied, bytes, where), never
   the key, and the storage system's own error texts are never passed on. Because they change something, both are annotated not
   read-only: the chat's **Ask before acting** setting asks for them like any other tool that acts (the default asks; in a
@@ -1448,20 +1450,58 @@ signed in, not an agent sign-in, the sign-in ended, a protocol failure).
 Never on a machine where other people are logged in at the same time: they could reach its
 local port and use the assistant's DarkRoom sign-in and the user's conversations (the page's
 checks stop other web sites, not other local users). Anything running as you (in a DarkRoom
-Session also Jobs that mount your home) can read the assistant's DarkRoom sign-in and your Claude
-sign-in (and, if you use Codex, your Codex sign-in).
+Session also Jobs that mount your home) can read the assistant's DarkRoom sign-in and your Pi
+sign-in.
 
-Serves the Assistant page: Claude, through **the user's own Claude Code** (the official,
-unmodified `claude`, installed and signed in by the user with their own Claude subscription:
-`claude`, then `/login`, in a terminal), with DarkRoom's tools and nothing else (in DarkRoom only, the default; an unlocked conversation adds the user's own Claude Code tools and settings: **Modes**, below).
-darkroom never handles the Claude sign-in and never talks to Anthropic itself. Under
-`~/.claude` it reads and writes only its own skill folders, `~/.claude/skills/darkroom-*/`, in
-unlocked conversations (after checking that `~/.claude` and `~/.claude/skills` are not links; **Figures and
-DarkRoom's skills**, below); nothing else there is read or written.
+Serves the Assistant page: **Pi**, the pi coding agent (<https://github.com/earendil-works/pi>), **the user's
+own** except in the Mac and Windows apps, which carry Pi: the `pi` program (1.10.0 or later), installed by the user (the
+apps carry the exact version they were built with, and use it first; **Where Pi is looked
+for**, below) and signed in, inside Pi, to the provider of their choice (with the command that Settings, Accounts, Sign-in to providers shows for each provider, run in a terminal; the Assistant has no sign-in button for
+Pi yet), with DarkRoom's tools (`darkroom mcp`). darkroom never handles the Pi sign-in and never
+talks to a provider itself: Pi does. What Pi can do depends on the conversation, which is **locked**
+(the default: DarkRoom's tools only) or **unlocked** (Pi's own tools as well, with nothing confining
+it and nothing asking first; **Modes**, below). The Assistant writes nothing under `~/.pi`.
 
-From 2.4.0 the Assistant can also answer with **the user's own Codex**, as a second engine, chosen for each new
-conversation: **Codex**, below. Everything above and below that speaks of Claude Code describes the first engine, which
-is the default and the one used unless Codex is chosen.
+**What this version gave up, plainly.** Pi is the only engine. Earlier versions answered with the
+user's own Claude Code and, from 2.4.0, also with Codex; both are gone from the Assistant, which no
+longer looks for or runs them. This branch is deliberately less guarded than they were:
+
+- DarkRoom makes **no approval card of its own** (Run or Don't run): Pi has no permission system. Two Pi
+  extensions that **ship with the Assistant** (B-2; `pkg/assistant/pi-extensions/`, embedded in the program, copies of the author's own
+  `confirm-darkroom.ts` and `block-dirs.ts` with a header) are written at each start into the run directory
+  (`<run>/pi-extension/`, directory 0700, files 0600, rewritten when they differ; never under `~/.pi`) and given to Pi with `-e`:
+  **`confirm-darkroom.ts`, in every Pi chat** (locked or not, in a Workspace's folder too), asks with Pi's `confirm` dialog before Pi uses a tool
+  for a Job, a Session, an upload or the default output location, whose name ends in `submit_job`, `run_workflow`, `rerun_job`, `start_session`, `cancel_job`, `stop_session`, `storage_upload`,
+  `session_upload` or `set_default_output_location` (a test keeps this list equal to the mutating tools of `darkroom mcp`); the
+  Assistant shows the dialog as an Allow / Don't run card (below). It has a command, `/confirm-darkroom on|off|status`, that resets to ON
+  at every start; **`block-dirs.ts`, in unlocked chats only** (a locked chat has no file or shell tools), blocks Pi's file tools, and a
+  best-effort text scan of a shell command, from `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.config/gcloud`, `~/.kube`, `~/.docker`, `~/.netrc` and
+  `~/.pi/agent/auth.json` and `~/.darkroom/assistant/config` and `~/.darkroom/v2` (folders), and from the entries of `~/.pi/agent/blocked-dirs.txt`, with a `/blocked` command. **It is not a boundary**: a command
+  can build a path in another way, and the list has two entries of DarkRoom's own, added to the author's copy: the folder `~/.darkroom/assistant/config` (the Assistant's own sign-in `credentials.json`, `mcp-preferences.json` and `update-check.json`) and `~/.darkroom/v2` (your own command-line sign-in `credentials.json`, the storage key `object-key.json` that `darkroom mcp` uses, `notebook-token.json` and `update-check.json`) (`pkg/credentials` `Dir()` is `$DARKROOM_CONFIG_DIR`, else `~/.darkroom/v2`; the Assistant runs `darkroom` with `DARKROOM_CONFIG_DIR` in its own `config` folder and points `DARKROOM_STORAGE_KEY_DIR` at the person's `v2`). They only stop Pi's file tools and the text scan of a command from reading them, not the `darkroom` program from using its own sign-in. The paths are fixed `~` paths: another `DARKROOM_ASSISTANT_DIR`, `DARKROOM_CONFIG_DIR` or `DARKROOM_STORAGE_KEY_DIR` is not covered, and the old top-level `~/.darkroom/assistant/credentials.json` (a leftover) is not blocked. The shell scan is a plain substring match, so naming e.g. `~/.darkroom/v2x` in a command may be blocked too (harmless). **The question covers Pi's calls of DarkRoom's tools only
+  (its `tool_call` hook): in an unlocked chat Pi can also run the `darkroom` program itself from its shell (its path is in `darkroom-mcp.ts` in a
+  Workspace's folder; in a Session it is on `PATH`), with the sign-in in `~/.darkroom`, and nothing asks about that.** A locked chat has no shell and DarkRoom's tools only. A person who also keeps their own
+  `confirm-darkroom.ts` in `~/.pi/agent/extensions` is asked **twice**: Pi starts, does not fail, names the two commands
+  A third file, **`camsper-provider.ts`**, is written the same way and given with `-e` to every Pi chat, to the run that lists Pi's models for Settings, and
+  to the check of the `camsper` row (`pi auth check` does not load extensions, so that row is read from `pi -e <file> --list-models`). It registers the
+  provider `camsper` (`https://camsper.ast.cam.ac.uk/claude`, API `anthropic-messages`, the Authorization header, one model `camsper-local-large`, 131072 tokens of
+  context, 16384 of output) with the key given as the NAME `$CAMSPER_API_KEY`, and registers nothing when that variable is empty. The key is each person's, set in
+  Settings, Accounts, Environment variables for providers; it is not in the program. It is not a tool and gives the model no access. Conversations with that model go to CAMSPER's
+  gateway and not to Anthropic.
+  `/confirm-darkroom:1` and `/confirm-darkroom:2`, and runs both `tool_call` hooks. DarkRoom's own limits for assistants still apply.
+  With **Ask before acting** set to **Never** every such question, the Assistant's own too, is answered yes at once, so DarkRoom's
+  actions run without asking and a guard extension is bypassed (**Ask before acting**, below).
+- An **unlocked** Pi is not confined: no folder limit, no guard for the user's DarkRoom or SSH folders. It
+  does what the user could do in a terminal.
+- **Workspaces** work with Pi (5c; **Workspaces**, below) without Confine, a Workspace's model, the trust of a folder's files or
+  DarkRoom's own tools for them; **DarkRoom's skills** (**Make a tutorial…**, the
+  tour, the figure skills) are given to Pi (`--skill`, and `read_skill` for a chat with no file tool); the model list and aliases of Claude Code are replaced by the user's own
+  short list of Pi models; and whether Pi is signed in is shown, for each provider of that list, under
+  Settings, Accounts, Sign-in to providers (a read-only check), and else learned from the first message.
+- The terms and the notices were rewritten for Pi and must be accepted again.
+
+Conversations made with Claude Code or Codex stay in the list: they can be read, exported and deleted,
+and continued with Pi after a card asks (**Saved conversations from another engine**, below). Nothing
+of those programs is written or deleted by DarkRoom.
 
 Flags:
 
@@ -1492,12 +1532,12 @@ Flags:
   status 2). It is never inferred (not from the Hub's variables, `--public-origin`, the browser or the operating
   system), it is for this launch only, and `GET api/state` reports it as `context`. The page and the server's messages that speak of the Session's terminal, files, folders or lifetime
   speak of this computer instead; `--listen` may be left out, `--open` may be given, the data directory is locked,
-  Claude Code is looked for in more places, the DarkRoom address may be given in the page, an unlocked conversation has a stronger notice,
-  and the page says how to get a newer `darkroom` and which Claude Code versions are supported (all below). `local` is for
+  Pi is looked for in more places, the DarkRoom address may be given in the page, an unlocked conversation has a stronger notice,
+  and the page says how to get a newer `darkroom` (all below). `local` is for
   your own computer, in your own browser (supported on macOS; Linux not yet tried); a Mac app for Apple silicon (macOS 13.3 or
   later) is released as a disk image, ad-hoc signed but not signed with an Apple identity or notarised (the first open needs a step
   the releases README gives); there is none for Intel Macs or Linux. Nothing else differs:
-  the command lines and environments and the modes are the same (DarkRoom only is the default), and what is given to
+  the command lines and environments are the same (every conversation starts locked), and what is given to
   the model does not depend on it. What this section says of "this Session" describes `session`.
 - `--open` (only with `--context local`; off unless given; no environment variable): once the page is served, open
   the default browser at it. With any other context it is a usage error (exit status 2), as it is on a system other
@@ -1508,15 +1548,36 @@ Flags:
   loaded, as when the address is typed). It gets your own environment (without the Jupyter tokens), and runs in a
   process group of its own: stopping the Assistant does not end it or the browser it started. If it is missing or
   fails, the address is printed and the Assistant goes on serving.
-- `--claude PATH`: the `claude` program (absolute). Default `$HOME/bin/claude`, then
-  `$HOME/.local/bin/claude` (where Claude Code's own installer puts it), then
-  `/soft/local/bin/claude` (`--context local`: more places, below); only explicit paths, never a search of `PATH`; an executable
-  regular file (a symbolic link to one is accepted). Not found: the page says where to put it.
-- `--engine NAME`: offer only the engine with this id (`claude` or `codex`) in this run, for example `--engine claude`
-  to run as before 2.4.0. The conversations of the other engine can then be listed, read, exported and deleted but not
-  continued (409: this server does not run that engine). An id that this build does not have is a usage error (exit
-  status 2). The help lists the flag only when the build includes more than one engine; with one it is accepted and not
-  listed. There is no flag for Codex's program: it is looked for at the places named under **Codex**, below.
+- `--claude PATH` (hidden, no longer listed in the help): **accepted and ignored.** A launcher of an earlier
+  version (the Session launcher, say) may still give it; the program it names is never looked for or run, and
+  one line on standard error says so ("darkroom assistant: the flag that named the engine's program is
+  ignored: the Assistant runs Pi, which it looks for itself"). Pi is found by itself, as **Where Pi is looked for**
+  says, never by a search of `PATH`.
+
+**Where Pi is looked for.** In this order, the first that is there is the one used for everything (the version check, the list
+of models, every chat):
+
+1. `DARKROOM_PI`, when it is set (not empty): the full path of a `pi` program of your own. It is never ignored: a relative
+   path, a missing file, a folder or a file that is not executable (on Windows, not named `.exe`) is never skipped over:
+   nothing else is used in its place, and the Assistant shows the usual "Pi was not found" card and refusal, with the value
+   listed among the places looked at (the code has a sentence that names the variable; it does not reach the page yet). Its version must be 1.10.0 or later.
+2. The Pi of the app, when this `darkroom` is part of the app: on a Mac `Contents/Resources/pi/pi` inside the
+   `DarkRoom Assistant.app` that holds the running `darkroom` (links followed), on Windows `pi\pi.exe` beside
+   `darkroom.exe` when `darkroom-app.marker` is there. Its version must be **exactly** the one the app was built with;
+   another version is refused with a message and nothing is started. A darkroom that is not part of the
+   app does not use a `pi/` folder that happens to be beside it. If the app's Pi file is missing, the places below are used; if none is found there either, the Assistant shows the usual "Pi was not found" card and refusal, with the app's expected path first among the places looked at (the code has a sentence that says the Pi inside the app is missing; it does not reach the page yet).
+   The Mac app can also run a newer `darkroom` of its own that is kept outside the app (what the Update button puts in its
+   folder). That `darkroom` is not inside the app, so the app tells it where its Pi is, in the environment variable
+   `DARKROOM_APP_PI` (the full path of `Contents/Resources/pi/pi` of the running app; set only by the Mac app, never by you: it is
+   not `DARKROOM_PI`, which is your own choice and wins over it). That path counts as the app's Pi, with the same exact-version rule;
+   when the update was built for another Pi than the one in the app, it says that the update needs a newer app, and nothing is
+   started. `DARKROOM_APP_PI` is ignored when it is empty, relative, not a plain path to an executable file called `pi`, or on
+   anything but a Mac, and Pi itself is never given it. The Windows app has no such copy: its `darkroom.exe` is never replaced alone.
+3. The usual places, as before (the help of `darkroom assistant` lists them): `$HOME/bin`, `$HOME/.local/bin`, `/soft/local/bin` and, in `local`, the others
+   listed there. `PATH` is never searched. Their version must be 1.10.0 or later.
+
+- `--engine NAME` (hidden): offer only the engine with this id in this run. A build has one engine, `pi`; any
+  other id is a usage error (exit status 2). It is accepted and not listed in the help.
 
 **The DarkRoom address on your own computer (`--context local`).** The address is `--server`, else `$DARKROOM_URL`,
 else the one saved in the page (`darkroom-address`, 0600, in the assistant's directory), else the standard address
@@ -1536,7 +1597,7 @@ the page's URL, a conversation or a model. The first address is saved and used a
 file that can't be read or holds no good address is not used; the page says why and asks again. One given by the flag
 or the variable can't be changed in the page, which has no address block for it: the setup guide's DarkRoom step names
 it once, in the sign-in's own text (signed in, signed out or waiting), and when a sign-in fails there it also says where
-the address is from. Settings, Accounts has no address of its own: under its DarkRoom sign-in it names the DarkRoom in
+the address is from. Settings, DarkRoom has no address of its own: under its DarkRoom sign-in it names the DarkRoom in
 use.
 
 Changing a saved address (the setup guide's DarkRoom step: Settings, General, **Set up again**) needs a
@@ -1554,7 +1615,7 @@ mean other things, so it can be read, exported, renamed, deleted and moved betwe
 page says "This conversation belongs to OLD. The Assistant now uses NEW, so you can read and export it, but not
 continue it. Start a New chat.", with the message box disabled. The server refuses a message in it, an unlock
 request, an answer to a confirmation card and a new "How this was made" (409, `darkroom_other`): nothing of it is sent to
-Claude Code, and the DarkRoom in use is not asked about its Jobs. Summaries saved in it are still shown, and its links,
+Pi, and the DarkRoom in use is not asked about its Jobs. Summaries saved in it are still shown, and its links,
 also in exports, go to its own DarkRoom. At its own address again, it can be continued.
 
 A conversation saved without the record (by an earlier version) gets it when it is next used in `local` (a message, an
@@ -1567,75 +1628,72 @@ versions of `darkroom` read a file that has it, and leave it out if they save th
 If the saved DarkRoom requires a newer `darkroom`, the Assistant refuses to start, as any command does; give another
 address with `--server`, or remove `darkroom-address`.
 
-**Full access on your own computer (`--context local`).** Every conversation starts DarkRoom only. The full access
-notice (its card, and a Workspace's acknowledgement dialog) shows also: "Full access on this computer can read anything
-you can, including your SSH keys, passwords saved in files and other sign-ins." followed by what Claude Code really
-shows first (only what it asks about: what its own rules and your settings allow runs without asking) and "Use it only
-if you need it." The unlock dialog says the same in its own shorter words (**Unlocking**). Before a conversation is
-unlocked there, and before any message in an unlocked one, the notice must be accepted, once
-(`local-full-notice-accepted`); an acceptance in a Session with the same directory does not count.
+**Full access on your own computer (`--context local`).** Every conversation starts locked. The full access
+notice of Pi (its card) shows also: "Unlocked, Pi can read anything you can on this computer, including your SSH keys,
+passwords saved in files and other sign-ins, and it can run commands and change or delete files, with your
+permissions. Nothing confines it (Pi has no sandbox) and nothing asks you before it runs a command or changes a file (Pi has no permission
+system). Use it only if you need it." The unlock dialog says the same in its own shorter words (**Unlocking**).
+Before a conversation is unlocked there, and before any message in an unlocked one, the notice must be
+accepted, once (`local-pi-full-notice-accepted`); an acceptance in a Session with the same directory
+(`pi-full-notice-accepted`) does not count.
 
 `GET api/state` has, in `local` only, `this_computer`: `engine` (`minimum`; `version` and `refusal` once known) and
-`no_shell_commands`, and `volumes_blocked` (macOS: a confined chat's sandbox also covers `/Volumes`; without it the
-page says nothing of mounted volumes). What the page says of a newer `darkroom` is the same in both contexts (**About and a newer
+`no_shell_commands`, and `volumes_blocked` (macOS; it concerns the sandbox of a confined chat, which Pi
+does not have). What the page says of a newer `darkroom` is the same in both contexts (**About and a newer
 version**, below).
 
-**Claude Code's version (`--context local`).** Settings, Accounts shows Claude Code's installed version in its status
-line once Claude Code has been asked it, before a reply or by the check of its sign-in (below; the page asks that when
-Accounts is shown). That DarkRoom needs Claude Code 2.1.314 or later is said while one that is there has an unknown
-version or is too old. The refusal (`claude update`, with the version needed) and "install a supported version by
-following Anthropic's installation instructions" are in the setup guide's Claude Code step. Of a program that is not
-found, neither version nor sign-in is said. The Assistant installs nothing.
+**Pi's version (`--context local`).** Pi's installed version is no longer shown in a status line (there is no status block any more, owner 2026-12-22); it is still asked (`pi --version`, before a reply or when Settings, Models or the guide's Models step is shown; no model call), and a Pi that is too old is one problem line where the models are. That DarkRoom needs Pi
+1.10.0 or later is said while one that is there has an unknown version or is too old. A Pi that is not found has
+neither version nor anything else said of it. The Assistant installs nothing.
 
-**One place for instructions.** What to do about Claude Code (install it, update it, sign in to it) is said only in
-the setup guide's Claude Code step. Settings → Accounts and the main window's cards say what is wrong in short, with
-**Fix in setup**.
+**One place for instructions.** What to do about Pi (install it, update it, sign in to it) is said only in the
+setup guide's **Models** step (its internal id is still `pi`). Settings, Models (one problem block with its own **Check again**, only when there is a problem) and the main window's cards (with **Fix in setup**) say what is wrong in short. The guide cannot check beforehand that Pi is signed in (**Pi**, below): the step has the sign-in to providers itself.
 
-**Commands to copy (`--context local`, macOS and Linux).** Where Claude Code is not found, the guide's step shows Anthropic's own installer with **Copy**, a link to
-[Anthropic's installation instructions](https://code.claude.com/docs/en/setup) and the words to run it in Terminal,
-then choose **Check again**:
+**Commands to copy (`--context local`, macOS and Linux).** Where Pi is not found, the guide's step shows Pi's own
+installer with **Copy**, a link to [Pi's installation instructions](https://pi.dev/docs/latest/quickstart) and the
+words to run it in Terminal, then choose **Check again**:
 
 ```
-curl -fsSL https://claude.ai/install.sh | bash
+curl -fsSL https://pi.dev/install.sh | sh
 ```
 
-It installs `claude` at `~/.local/bin/claude`, one of the places looked at, so **Check again** finds it without a
-restart (also in the Mac app, as `PATH` is not used). It is not shown where an install there would not be looked for
-(with `--claude`). Where Claude Code is not signed in, the step gives `claude auth login` the same way, or
-`~/.local/bin/claude auth login` when the program in use is that native install's (found at `$HOME/.local/bin` among
-the places looked at), which may not be on the shell's `PATH`. The commands are fixed text of the page; the Assistant
-installs and runs none of them. A Session's page, and any other system, keeps the
-words without a command to install or to copy.
+(It is Pi's installer, not DarkRoom's; the Assistant installs and runs none of it.) It is shown only where an
+install at `~/.local/bin/pi`, one of the places looked at, would be found. For Pi, the sign-in text in the step points to Settings, Accounts, Sign-in to providers, which has the command for
+each provider (with the program's full path), and, where the sign-in is not in the step itself, a button **Open Sign-in to providers** opens it (Settings, Accounts). The commands are fixed text of the page. A Session's page, and any other system, keeps the words
+without a command to install or to copy.
 
-**Claude Code on your own computer (`--context local`).** Without `--claude`, `claude` is looked for at
-these places, in this order, and the first executable regular file (or link to one) is used. `PATH` is never searched.
+**Pi on your own computer (`--context local`).** `pi` is looked for at these places, in this order, and the first
+executable regular file (or link to one) is used. `PATH` is never searched. There is no flag for it (`--claude`
+is ignored, above).
 
-| Order | Place | Why | Who can write it |
-|---|---|---|---|
-| 1 | `$HOME/bin` | your own programs, as in a Session | you |
-| 2 | `$HOME/.local/bin` | the link made by Claude Code's own installer | you |
-| 3 | `/soft/local/bin` | as in a Session | whoever manages it |
-| 4 | `$HOME/.npm-global/bin` | a user's own npm prefix, as npm's documentation suggests it | you |
-| 5 | `/opt/homebrew/bin` (macOS only) | Homebrew on Apple Silicon (cask `claude-code`; `npm -g` with its node) | the user who installed Homebrew, and usually the `admin` group |
-| 6 | `/usr/local/bin` | Homebrew on Intel Macs; the default npm prefix of other node installs | root, or on a Mac often the `admin` group or Homebrew's user |
-| 7 | `$HOME/.claude/local/claude` | Claude Code's older "local" installation; last, so a leftover does not hide a newer one | you |
+| Order | Place | Who can write it |
+|---|---|---|
+| 1 | `$HOME/bin` | you |
+| 2 | `$HOME/.local/bin` (where Pi's own installer links it) | you |
+| 3 | `/soft/local/bin` | whoever manages it |
+| 4 | `$HOME/.npm-global/bin` | you |
+| 5 | `/opt/homebrew/bin` (macOS only) | the user who installed Homebrew, and usually the `admin` group |
+| 6 | `/usr/local/bin` | root, or on a Mac often the `admin` group or Homebrew's user |
 
-Places 4 to 7 are for macOS and Linux. Neither the file's owner nor its folder's permissions are checked, in any
-place. The folders of Node version managers (nvm, asdf, Volta and the like) are not looked in: link the program into
-one of the places, or give `--claude`. Claude Code gets the environment the Assistant was started with
-(less the variables named in this section), its `PATH` included and unchanged, so a program installed with npm whose
-launcher needs `node` works only if `node` is on that `PATH`. The Assistant installs and updates no engine.
+A Session looks at places 1 to 3. Places 4 to 6 are for `--context local` on macOS and Linux. **On Windows, in every
+context, there are only two places**: `%USERPROFILE%\bin\pi.exe` and `%USERPROFILE%\.local\bin\pi.exe` (no `/soft/local/bin`, no npm
+folder). Neither the file's owner nor its
+folder's permissions are checked, in any place. The folders of Node version managers (nvm, asdf, Volta and the
+like) are not looked in: link the program into one of the places. Pi gets the environment the Assistant was
+started with, less the variables named under **Pi**, below, `PATH` included and unchanged. The Assistant installs and
+updates nothing.
 
 Its directory is `$DARKROOM_ASSISTANT_DIR`, default `~/.darkroom/assistant` (0700): `config/`
-(the assistant's DarkRoom sign-in, 0600 files), `work/` (Claude Code's empty working
-directory), `run/` (per-conversation `mcp.json` and confirmation sockets), `conversations/`
+(the assistant's DarkRoom sign-in, 0600 files), `work/` (the working directory of the short-lived programs the
+Assistant starts for itself, such as a preview), `run/` (one folder for each conversation, which is Pi's working directory:
+its `.pi/mcp.json` (0600), Pi's own session files and the sockets), `conversations/`
 (the saved conversations: one 0600 JSON file each, at most 200 conversations of 4 MB; Delete
-and Delete all in the page; Claude Code keeps its own copy of each conversation, the one
-`--resume` continues, under `~/.claude/projects/`, which Delete and Delete all do not remove
-and darkroom never touches: their dialogs say so, and to remove it you delete it there
-yourself; each dialog says only what applies to the kinds of conversation it deletes), `workspaces.json` (the Workspaces, 0600; **Workspaces**, below). It removes `JUPYTERHUB_API_TOKEN`, `JPY_API_TOKEN` (the same Hub token under its deprecated
-name) and `JUPYTER_TOKEN` from its
-own environment and its children's.
+and Delete all in the page; Pi keeps its own copy of each conversation in that conversation's `run/` folder, which is
+deleted with it), `workspaces.json` (the Workspaces, 0600; **Workspaces**, below), `pi-workspace-ack.json` (Pi's own acknowledgements of Workspaces, 0600),
+`run/pi-extension/darkroom-mcp.ts` (the one extension that gives Pi DarkRoom's tools in a Workspace's folder, 0600 in a 0700 folder), and Pi's settings: `pi-models.json`
+(the models turned on and the default), `pi-model-list.json` (the short list of models offered; made only when
+asked for, in Settings), `pi-env.json` (the variables set in Settings; 0600), `pi-full-notice-accepted` and `local-pi-full-notice-accepted`. (An old `pi-use` or `pi-notice-accepted` is read and ignored, never removed, never written.) It removes `JUPYTERHUB_API_TOKEN`, `JPY_API_TOKEN`
+(the same Hub token under its deprecated name) and `JUPYTER_TOKEN` from its own environment and its children's.
 
 **One assistant per directory (`--context local` only).** Before it uses the directory, a `local` Assistant takes the
 operating system's advisory lock on `assistant.lock` in it (0600; a symbolic link is refused) and holds it while it
@@ -1654,7 +1712,7 @@ system there is no lock and a note says so.
 
 **Stopping.** Ctrl-C or SIGTERM ends the replies in progress and saves them (at most 10 seconds), and cancels the
 short-lived programs the Assistant started for itself: its own `darkroom mcp` for a preview or "How this was made",
-and Claude Code's version and sign-in checks.
+and Pi's version check and its question for the list of models.
 It waits for them to end (a `darkroom mcp` that does not is signalled, then killed; the whole bound is about 10
 seconds) and for requests in progress (at most 5 more seconds) before it exits.
 
@@ -1662,7 +1720,7 @@ seconds) and for requests in progress (at most 5 more seconds) before it exits.
 (otherwise a usage error, exit status 2), both off unless given; without them nothing differs.
 
 - `--exit-with-stdin`: when standard input reaches end of file (or fails), the Assistant stops exactly as on SIGTERM:
-  replies in progress end and are saved, Claude Code processes end. What is read is discarded, never interpreted. It is for a program
+  replies in progress end and are saved, Pi processes end. What is read is discarded, never interpreted. It is for a program
   that holds the other end of a pipe, so that if it dies the Assistant stops. Given with standard input at `/dev/null`
   it therefore stops at once. End of input before the page is served ends the startup, exit status 0. Refused (exit
   status 2) when standard input is a terminal. No program the Assistant starts gets this standard input.
@@ -1686,173 +1744,157 @@ seconds) and for requests in progress (at most 5 more seconds) before it exits.
   | Event | When | Fields |
   |---|---|---|
   | `serving` | once, when listening | `address`: the page's address (no token in it) |
-  | `state` | after `serving`, and whenever a count changes | `waiting`: confirmation cards waiting for an answer; `replying`: replies being written; `unlocked`: running Claude Code processes that were started unlocked |
+  | `state` | after `serving`, and whenever a count changes | `waiting`: confirmation cards waiting for an answer; `replying`: replies being written; `unlocked`: running Pi processes that were started unlocked |
   | `failed` | before a startup that ends with an error (usage errors included, once the descriptor is accepted) | `reason`: `directory_in_use`, `too_old` (this darkroom is older than DarkRoom's minimum) or `other`; take an unknown one as `other` |
 
-**Claude Code.** One Claude Code process per conversation, run in `work/` as:
+**Pi.** One Pi process per conversation, in the conversation's own folder `run/<conversation>` (0700, trusted
+for that folder only, with `--approve`), started as:
 
 ```
-claude -p --input-format stream-json --output-format stream-json --verbose
-  --tools Skill --strict-mcp-config --mcp-config <dir>/run/<conversation>/mcp.json
-  --allowedTools Skill mcp__darkroom__list_storage_locations … mcp__darkroom__wait_for_job
-  --permission-prompt-tool mcp__darkroom-confirm__approve --setting-sources project
-  --model opus|fable|sonnet|haiku [--resume <Claude Code session id>]
+pi --mode rpc --session-dir <dir>/run/<conversation>/pi-sessions --session-id <UUID>
+  --approve --no-context-files --no-skills
+  [--tools 'mcp__darkroom__*']                      (locked conversations only)
+  --append-system-prompt <DarkRoom's instructions> --model <provider/id>
 ```
 
-Claude Code must be 2.1.314 or later, in every mode (`claude --version`, asked once per program
-file before it is started, and again by each check below; an older one, or one whose version
-can't be told, is not started and no message reaches it). Each message is sent as one stream-json line,
-`{"type":"user","message":{"role":"user","content":TEXT},"parent_tool_use_id":null,"client_composed":true}`:
-with `client_composed`, Claude Code delivers the text as written, so a message starting with
-`/` is never run as a Claude Code command and `@path` is never expanded.
-
-Claude Code's environment (in both modes) is the assistant's without `JUPYTERHUB_API_TOKEN`,
-`JPY_API_TOKEN`, `JUPYTER_TOKEN`,
-every `ANTHROPIC_*` variable, every `CLAUDE_CODE_USE_*` and `CLAUDE_CODE_SKIP_*_AUTH` switch,
-`CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST`, `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` and
-`AWS_BEARER_TOKEN_BEDROCK`; `CLAUDE_CODE_OAUTH_TOKEN` (the user's own subscription token) is
-kept. If `system/init` reports an `apiKeySource` other than `none`, or a version older than
-2.1.314, the conversation is stopped before anything runs.
-
-`mcp.json` has two stdio servers: `darkroom` (this program's full `mcp`, with `DARKROOM_CONFIG_DIR`
-the assistant's `config/`, `DARKROOM_URL` the `--server`, `DARKROOM_MCP_CLIENT_REF` the
-conversation's `client_ref` and `DARKROOM_MCP_FIGURES=1`, so its instructions describe figures) and `darkroom-confirm` (this program's
-`assistant confirm-server`, whose one tool, `approve`, answers Claude Code's permission prompts).
-`--allowedTools` names, explicitly and never by wildcard, the tools that run without asking: every
-tool `darkroom mcp` marks read-only (listing, previews, waiting, output images) and, by the
-conversation's **Ask before acting** (below), `risky` (the default: also `run_workflow`, `rerun_job` and
-`set_default_output_location`), `always` (nothing more) or `never` (every tool). In the page `always` is
-**Ask**, `risky` **Auto** and `never` **Never**. The setting
-chooses among `darkroom mcp`'s tools only: in an unlocked conversation, what Claude Code does itself (commands,
-file changes) is asked or not by its own settings, also with `never`. Every other call
-reaches `approve`, which shows a card in the conversation: the action in plain words, the purpose
-the assistant gave, **what will run**, and for `submit_job` and `run_workflow` DarkRoom's own
-preview (taken by a separate `darkroom mcp` that may call only `preview_job` and
-`preview_workflow_run`; a failed preview disables Run). What will run is laid out as "How this
-was made" lays out what ran: a custom Job's command and short arguments as a shell line, each
-argument with a line break or over 120 characters (a `bash -lc` script, say) as a code block with
-its lines and indentation, scrolled, with Copy; a Workflow's slug, version and parameters as a
-table; any other argument as a label and its value; every value as written, never JSON-encoded.
-The preview shows what DarkRoom adds (Environment and Size resolved, resources, inputs, mounts,
-output location, warnings); its command is not repeated when it is the call's own (compared as
-parsed values: "Command: as above"), and is shown, labelled "DarkRoom will run this command (it
-differs from the call above)", when it is not. **Exact call (JSON)**, collapsed, has the call's
-arguments exactly, pretty-printed, with `&`, `<` and `>` as themselves rather than `\u0026`-style
-escapes. Run and Don't run stay in view at the bottom of the conversation while a card waits,
-however long the call. What is shown never changes what is approved: the approval is bound to the
-call's exact arguments. Run or Don't run answers that one call
-once; there is no "always allow". No answer within 10 minutes, Stop, Delete or Sign out denies it,
-and so does any error, malformed request, unknown tool or a page that is not open; a waiting card
-survives a reload. The reply's time limit is paused while a card waits. The setting is kept in
-`ask-before-acting` (0600); an unreadable or invalid file counts as `always`. The tools Claude
-Code reports in `system/init` must be exactly `darkroom mcp`'s own, without `approve`, and at
-most Claude Code's `Skill` tool (the one built-in tool, `--tools Skill`: it loads DarkRoom's skills
-from `work/.claude/skills`; Claude Code's own bundled skills are turned off with
-`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1` in its environment, in DarkRoom only). If Claude Code's `system/init` lists any other tool or MCP server, the conversation is stopped
-before anything runs. Claude Code's session id must be a UUID; anything else is never passed to `--resume`.
-If a continuation fails because Claude Code itself says the earlier session was not found
-("No conversation found", before its `system/init`), the page says the
-conversation can't be continued in Claude Code and the saved session id is forgotten: the next
-message there starts afresh, or the user starts a New conversation. At most 3 Claude Code
-processes run at once: the least recently used idle one is ended to make room, and a message
-is refused when all are answering. Stopping Claude Code also ends its MCP servers (they run in
-its process group). A reply is stopped after 50 tool calls or 10 minutes (unlocked: 100 or 30
-minutes). A reply stopped by either limit ends with a **Continue** button (on
-the latest such notice, while it is the conversation's last item), which sends "Continue" as an
-ordinary message; the next message resumes the session in a new process. DarkRoom Jobs the reply
-had submitted keep running, and the notice of a stop by time says so. **Stop** ends the process
-(no Continue button); a
-process idle for 15 minutes ends, and the next message continues the conversation with
-`--resume`. A continuation in a new process is one small line, "Continued.";
-the conversation's **Details** (in its `…` menu, also for a locked one then) says that the program was
-started again with a new DarkRoom tools process. While a tool runs, its own row names it and the
-status line below says "Working…". "Not signed in" comes from Claude Code's own error in a
-reply, or from the check below; the reply's error says to run `claude`, then `/login`, in a terminal.
-
-**Whether Claude Code is signed in, without a model call.** On the setup guide's Claude Code step and its last screen
-(once the notice is accepted), on that step's **Check again**, and in Settings → Accounts (never while Claude is not in
-use, below), the page sends `POST
-api/engines/claude/check` (nothing else runs it: no `GET` starts `claude`), and the assistant runs `claude --version` and then
-`claude --setting-sources project auth status` (the latter only for a version of at least 2.1.314, so that the words
-are never taken for a prompt), the program found as for a reply, with a reply's environment plus
-`DISABLE_AUTOUPDATER=1` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, in the assistant's own working folder (it
-holds only DarkRoom's own `.claude/skills`, once a conversation has started); at most 30 and 15 seconds, the process
-group ended with them. Of the answer only `loggedIn` is read; the rest (it names the account) and the error output are
-dropped, never logged, saved or sent to the page. With Claude Code 2.1.335 on macOS, measured in a throwaway home with
-the network denied: it needs no network, runs nothing that settings name (`apiKeyHelper`, hooks and the like), writes
-only Claude Code's first-start files in a configuration folder never used before, and `loggedIn` says that credentials
-are there, not that they are accepted. **"Signed in" means that Claude Code reports credentials, which a reply may
-still reject.** And **"not signed in" refuses no message** (credentials this command does not report may serve; the setup
-guide, though, is not finished the first time while the check says so), the
-latest evidence holds (a later reply over an earlier check, and a later check over an earlier reply), and a command
-that is missing, fails, takes too long or answers something else leaves it as it was: not known, or what a reply
-showed. When the check,
-not a reply, says "not signed in", the main window's card says so with **Fix in setup** and **Check again**; after a
-reply said it, the card asks to send the message again once signed in. A launch without Claude Code runs none of it. A
-version it finds too old has its card, and is said in Settings → Accounts, in a Session too.
+- **A model is always given**, as `provider/id`, one the person chose in Settings (**Models**, below): a bare
+  name or an alias is never passed, and no Pi is started for a chat that has none.
+- **The tools.** `<dir>/run/<conversation>/.pi/mcp.json` (0600) declares one MCP server, `darkroom` (this program's `mcp`,
+  with `DARKROOM_CONFIG_DIR` the assistant's `config/`, `DARKROOM_URL` the `--server`, `DARKROOM_MCP_CLIENT_REF` the
+  conversation's `client_ref`, `DARKROOM_MCP_FIGURES=1`), exposed directly to the model (`"exposure": "direct"`).
+  **Locked:** `--tools 'mcp__darkroom__*'` limits the model to DarkRoom's tools. That is the only thing that keeps a
+  locked conversation from Pi's own tools. **Unlocked:** there is no `--tools`, so the model has Pi's default tools
+  (`read`, `bash`, `edit`, `write`, or the user's own `defaultTools`), those of the user's extensions and MCP servers,
+  and DarkRoom's.
+- **The user's own Pi.** Pi's settings, extensions, models and MCP servers (in `~/.pi/agent` and Pi's other places)
+  load as in a terminal (`-ne` is not used): extensions can block or alter tool calls and can ask the person
+  questions (**Ask before acting**, below). Context files (such as `AGENTS.md`) and skills are not loaded.
+  `~/.pi` is never written by the Assistant.
+- **Messages** are sent as written, as a Pi `prompt`: a message starting with `/` is taken by Pi as one of its own
+  commands (the page's own commands, such as `/new`, are acted on by the page and not sent: **Slash commands**, below).
+- **The environment** is the Assistant's, without `JUPYTERHUB_API_TOKEN`, `JPY_API_TOKEN`, `JUPYTER_TOKEN` and the
+  variables that are for `darkroom mcp` alone (the storage key folder, the notes socket, the context settings and the
+  like), plus the variables the person set in Settings, Accounts, **Environment variables for providers**. Settings, Accounts also has **Sign-in to providers** (above the variables): a badge for each provider of the models list, read with `pi auth check --provider <id> --json --no-refresh` (read-only, the same Pi and the same environment as a chat, on opening, on Refresh and when the window gets the focus), **Sign out** (`pi auth logout <id>`, after a question), and for a provider that signs in with an account the command to copy and run in a terminal (the program's full path and `auth login <id>`, with `--no-browser` in a Session). Outside a Session the Assistant does not run `auth login` itself and never sees a code (on a Mac the button only opens Terminal); in a Session it runs it on a pseudo-terminal of its own, and the code you paste passes through it, kept only in memory (while the sign-in runs and for a minute after it ends, at once on Cancel). In the Mac app (local context) the row also has a **Sign in** button (`POST api/engines/pi/accounts/login {"provider":"<id>"}`, only for an account provider; `can_sign_in` in the accounts answer says whether it is offered) that opens the Terminal app (`open -a Terminal` on a private script) with the same command, and the page then polls that one provider (`GET api/engines/pi/accounts?provider=<id>`, the same read-only check) every 4 s for up to 5 minutes until ready; Windows and Linux outside a Session have only the command to copy. In a Session (`can_session_sign_in`, `--context session` on Linux) the button runs `pi auth login <id> --no-browser` on a pseudo-terminal of the Assistant and the page relays it: `POST api/engines/pi/accounts/session-login {"provider":"<id>"}` starts it (one at a time for the whole Assistant, 10 minutes at most), `GET .../session-login?id=<id>&since=<n>` returns what Pi printed as plain text since offset n, `POST .../session-login/input {"id","text"}` sends one line, `POST .../session-login/cancel {"id"}` ends it. What Pi prints and what is sent are kept in memory only (a 64 KiB ring, dropped a minute after the end or on Cancel), never written to a file or logged; the Assistant's environment for it is the chats'. A provider that takes a key shows the badge and no command. Nothing else is taken out: the
+  user's own provider variables (a key such as `ANTHROPIC_API_KEY`, say) reach Pi. Locked or unlocked it is the same,
+  and `DARKROOM_CONFIG_DIR` is the Assistant's own `config/` (an unlocked Pi's shell finds the Assistant's sign-in
+  through it, not the user's own).
+- **Environment variables for providers** (Settings → Accounts; called "Pi environment" until 2026-12-22). After a variable is set or removed (and the server took it) the page reads the sign-ins and refreshes the models list once, so a key-only provider such as CAMSPER shows its key and its model as ready without a press of Refresh (the copy in the setup guide's Accounts step and the copy in Settings both do this and keep each other up to date); a refused change reads nothing. Up to 32 `NAME` and value pairs, a value up to 4096 bytes, given to every Pi
+  process the Assistant starts (a chat, the model list, the version check). The values are **write-only**: kept in
+  `pi-env.json` (0600), never returned by the page, the state, an export or an error; the page shows only that a
+  name is set, with **Replace** and **Remove**. Refused: `PATH`, `HOME`, `USERPROFILE`, `SHELL`, `TMPDIR`, `TMP`,
+  `TEMP`, `PWD`, `NODE_OPTIONS`, every name starting `LD_`, `DYLD_`, `DARKROOM_`, `JUPYTER` or `JPY_`, and the
+  variables the Assistant itself sets or removes. A change ends the idle Pi processes, so the next message sees it.
+  In an unlocked chat Pi can run commands, so a model could read them; the page says so.
+- **Before a message is sent**, the backend asks Pi's own `/mcp` command (Pi handles it itself: no model call)
+  and requires `darkroom: connected, N tools (direct)` with at least as many tools as `darkroom mcp` lists; a server
+  that is failed, not direct or short of tools refuses the conversation. It does not check which tools the model is
+  offered. Pi must be 1.10.0 or later (`pi --version`, asked once per program file); an older one, or one whose
+  version can't be told, is not started and no message reaches it. Before each prompt Pi's own `get_state` must
+  report the chosen `provider/id`; if not, nothing is sent.
+- **Resume.** The session id is a UUID the Assistant gives Pi (`--session-id`), saved once Pi's session file exists;
+  a conversation whose Pi session file is gone is reported (`resume_failed`: the message was not delivered to Pi, is kept in the conversation and goes to Pi with the saved text when the next message is sent) and its next message starts a new
+  session, primed with the conversation's earlier saved text.
+- **Limits.** At most 3 Pi processes run at once: the least recently used idle one is ended to make room, and a
+  message is refused when all are answering. Stopping Pi ends its process group, MCP servers included (Pi starts them
+  in groups of their own, so the group of `darkroom mcp` is ended by Pi's own shutdown and, failing that, by
+  `darkroom mcp` ending when its input ends). A reply is stopped after 50 tool calls or 10 minutes (unlocked: 100 or
+  30 minutes; a conversation that is unlocked has those limits from its next message; time a card waits does not count). A
+  reply stopped by either limit ends with a **Continue** button, which sends "Continue" as an ordinary message. DarkRoom
+  Jobs the reply had submitted keep running, and the notice of a stop by time says so. **Stop** ends the process (no
+  Continue button); a process idle for 15 minutes ends, and the next message continues the conversation. A continuation
+  in a new process is one small line, "Continued."; the conversation's **Details** says that Pi was started again.
+  **The reply as it is written.** The text of the message being written shows as it arrives (a draft, rendered by the server as the finished text is,
+  replaced by the finished message; "Writing…" in the status line, "Working…" for thinking and tools; thinking is never shown). When the provider is
+  slow and Pi retries, or Pi summarises a long conversation, a quiet line says so in plain words (never the provider's own error text). Neither is saved.
+  The page's events are `partial` (nodes), `progress` (text) and `skip` (a replaced one, ignored), see `docs/ASSISTANT-PI-ENGINE.md`.
+- **Not signed in.** The Assistant asks Pi, for each provider of the models list, `pi auth check --provider <id> --json --no-refresh`
+  when Settings, Accounts is read (never before a message; Settings, Sign-in to providers shows the result). Pi refuses a prompt of a provider with no key ("No API key found for …") or ends a reply with an
+  error; words that name a key, a login or an authorisation are shown as "not signed in", with the instruction to sign in to
+  that provider in Settings, Accounts (or to choose another model) and then to send the message again.
 
 **First run: the setup guide**. A dialog over the whole page with a list of its steps: **Welcome**
-(what the Assistant is), **Terms**, **Claude Code**, **Sign in to DarkRoom**, **Safety** and **Ready**. **No step can be
+(what the Assistant is), **Terms**, **Pi**, **Sign in to DarkRoom**, **Safety** and **Ready**. **No step can be
 skipped.** **Continue** goes on only when what the step asks for holds; until then the step says what is still needed
 ("To continue: …", read with the heading and with the button, and announced when the button is pressed), and offers
-**Back** and, on the Claude Code and DarkRoom steps, **Check again**.
+**Back** and, on the Pi and DarkRoom steps, **Check again**.
 
-- **Claude Code's step** starts with a two-part choice, **Use Claude** (the default) or **Don't use Claude**, saved as
-  soon as it is chosen, as in Settings. With **Use Claude** Claude Code is asked at once and the step says how Claude Code stands (not found; this version too old; checking; installed and signed
-  in or not; not known), the version once Claude Code was asked, the instructions or command (with Copy), which are given nowhere else, and **Check again**, which asks it again (above). Under **What is sent** is Claude Code's
-  notice, one paragraph on what is sent, with **I understand (needed to use Claude Code)**. **Continue** needs: the
-  program found, a version that is not too old, the check not running, not "signed out" (a sign-in that can't be told,
-  or a check that failed, holds nothing back) and the box ticked, or the notice accepted before. With **Don't use
-  Claude** nothing of that is asked (below, "Claude not in use"); it is the only way on without Claude Code. While a
-  reply is being written the step says that choosing it stops the reply, and choosing it (also by an arrow key) asks
-  first, as in Settings; **Cancel** keeps **Use Claude**.
+- **The guide's small steps** (owner 2026-12-23, "build it as in the mockup": more steps are fine, but each one is small). The steps are Terms, **Accounts**,
+  **Keys**, **Models**, Sign in to DarkRoom and Safety. Each step has a head (the title, an **(i)** button and one line), a body (which scrolls inside the window
+  if it must) and a foot that stays in view: **Back** on the left, a short hint in the middle ("Nothing here is required.") and **Continue** on the right. The **(i)**
+  button is one shared component (a disclosure: it has `aria-expanded` and `aria-controls`, opens by a click and not by hover, **Escape** closes it and puts the focus
+  back on the button, and so does a click outside); the longer explanations are in it. There are no folds in the guide's steps.
+- **The Accounts step** (internal step id `accounts`; 2.8.0 raised `guideVersion` to `v4`, so a guide that was done is shown again) is titled **Sign in to your
+  providers** ("Sign in to the providers whose models you want to use. You can skip this and do it later."). One row for each provider: a letter box, the name, one
+  small line, a text badge (Signed in, Not signed in, Needs a key, Could not check) and ONE button: **Sign in** (a Mac or a Session; **Command** shows the command
+  to copy), or, for a provider that is signed in, **Sign out ▾**, a small menu (a disclosure: `aria-expanded`, `aria-controls`, **Escape** closes it) holding **Sign out** (which
+  asks first, as in Settings) and **Sign in again**. A provider that takes a key says **Needs a key** and sends to the next step. **Refresh** is a small secondary
+  button. If Pi is not found or is too old the problem block with **Check again** is at the top. **Continue** needs nothing here. The sign-ins are read on arriving and
+  when the window gets the focus again, only while this step is shown; going to another step stops the watch. The sign-in in a Session (the pseudo-terminal panel) opens
+  below the list and scrolls inside the body.
+- **The Keys step** (new 2026-12-23; internal step id `keys`, valid in `setupSteps`; a record that says `keys` is read by this build and not by an earlier one) is there
+  ONLY when a provider of the models offered takes a key (today CAMSPER; the models read says which, `key_providers`). When none does it is not in the list of steps,
+  and **Continue** and **Back** skip it. It has one card for each such provider: the name, the variable (`CAMSPER_API_KEY`), **Key set** or **No key**, a password field
+  (its value is written only and never shown again) and **Save** (**Replace** when set) and **Remove**. Setting or removing a key reads the sign-ins and refreshes the models
+  once, and Settings shows the same. Other environment variables are set in Settings, Accounts (they are no longer in the guide). **Continue** needs nothing here.
+- **The Models step** (its title is **Choose your models**: "Turn on the models the Assistant may offer and pick the default for new chats."; internal step id still `pi`)
+  has no choice to use Pi (Pi is part of the Assistant and cannot be turned off), no status block and no notice. One **Default model** menu at the top (the models that are
+  turned on and ready; "No model" when there are none), one group for each provider (a button with the name and a count such as "5 of 5 on"; the group of the default, or the
+  first, is open) with its models in two columns, and **Save models** and a small **Refresh**. A model that is not available is shown off with a few words ("sign in on the
+  Accounts step", "needs a key"). The step shows no model ids and no file path (the list file is in Settings, Models). If Pi is not found or is too old there is one problem block with
+  **Check again**. **Continue** needs only that: the program found and not too old (owner 2026-12-22, option E: the step never traps a person). What is missing is said in
+  lines that do not block: "No model can be used yet: choose and save one here or later in Settings, Models. A model cannot be used until its provider is signed in or its key is
+  set." and, for a choice not saved, "Your choice is not saved yet: choose Save models." (Continue never saves.) The server's rule is unchanged: only a model that Pi lists as ready
+  can be turned on or be the default. The last page ("You're ready") says in one line, "Models: no model can be used yet: choose one in Settings, Models", while no usable default is saved. Pi runs some checks before the terms are accepted, since it is always on: `--version` (offline), `auth check --no-refresh`, and the model check, which starts Pi and may make Pi's own start-up requests; no user content is sent, and messages wait for the terms.
 - **Sign in to DarkRoom**: on your own computer the DarkRoom address first (as on its card; a saved one is changed here,
   a change asking first and needing a stop and start), then the device sign-in: the link, the code, **Cancel**. In a
   DarkRoom Session there is no address. **Continue** needs the sign-in (and the address, in use, not only saved).
-- **Safety** says that every chat starts locked (DarkRoom only: no shell, no files, no web, except that Claude Code can
-  read the files of a Workspace folder you trust and, with DarkRoom storage, copy new files between your storage and that folder), that a chat is unlocked
-  with the padlock beside the message box and that this is permanent for that chat, and that in an unlocked chat your
-  own Claude Code settings can also allow DarkRoom's actions without asking. It says to use the Assistant only on your own
-  single-user computer (or, in a Session, also there): it does not protect against other users of the same machine, and
-  anything running as you can read its sign-ins. It asks **Ask before acting** with
-  two of the settings: **Auto** (the default, marked Recommended) and **Ask**. It shows the setting
-  as it is. **Continue** confirms it and saves a choice that differs from it (`POST api/settings`); **Back** (which keeps
-  the choice on the page) and closing the guide write nothing. With the setting at **Never** (offered only in Settings),
-  the step says so with its warning, selects nothing, and **Continue** leaves it unless one of the two is chosen. The step
-  is ticked once continued.
-- **Ready** lists the terms, Claude Code (or that it is not in use and can be turned on in Settings), the DarkRoom
-  sign-in and Ask before acting. **Start a chat** (without Claude: **Open the Assistant**) ends the guide; if something a
-  step needs was lost meanwhile, it goes back to that step instead. It says that **Set up again** reopens the guide.
+- **Safety** says that every chat starts locked ("Pi has DarkRoom's tools and no shell, no files and no web"), that a
+  chat is unlocked with the padlock beside the message box and that Pi can then run commands and read, write and
+  delete files, with nothing confining it and nothing asking before it acts, and that unlocking is permanent for that
+  chat. It says to use the Assistant only on your own single-user computer (or, in a Session, also there): it does not
+  protect against other users of the same machine, and anything running as you can read its sign-ins. It asks "When
+  should the yes-or-no questions of your own Pi extensions be shown to you?" with two of the settings of **Ask before
+  acting**: **Auto** (the default, marked Recommended; with Pi it works as Ask) and **Ask**. It shows the setting as it
+  is. **Continue** confirms it and saves a choice that differs from it (`POST api/settings`); **Back** (which keeps the
+  choice on the page) and closing the guide write nothing. With the setting at **Never** (offered only in Settings),
+  the step says so with its warning (every such question is answered yes without being shown, a guard extension
+  bypassed), selects nothing, and **Continue** leaves it unless one of the two is chosen. The step is ticked once continued.
+- **Ready** lists the terms, Pi (or that it is not in use and can be turned on in Settings), the DarkRoom sign-in and
+  what is done with the questions of Pi's extensions. **Start a chat** (without Pi: **Open the Assistant**) ends the
+  guide; if something a step needs was lost meanwhile, it goes back to that step instead. It says that **Set up again**
+  reopens the guide.
 
 It opens by itself, as the page is loaded, when the current terms are not accepted, or `<dir>/setup` does not say that
-the current guide is done (for someone who used the Assistant before too), and, at Claude Code's step, when an earlier
-version of its notice was accepted and the current one is not (not for a notice never accepted; only while Claude is
-used and Claude Code is found). **It can't be closed** (no close button, no Escape, and a close the browser forces opens
+the current guide is done (for someone who used the Assistant before too), and, at Pi's step, when an earlier
+version of its notice was accepted and the current one is not (not for a notice never accepted; only while Pi is
+used and found). **It can't be closed** (no close button, no Escape, and a close the browser forces opens
 it again) while the terms are not accepted, until it has been completed once, and while a raised notice that reopened it
 waits; leaving or reloading the page, or restarting the Assistant, resumes it at the screen it was on. A raised notice
 asks for its acceptance only: once accepted the guide can be closed. Who completed it once (a record of before these
 rules that says done counts) can close it, also after a raised guide version; closing it or finishing records it done,
 with the accepted notice versions, and it does not come back by itself until a version is raised. Something lost later
-(signed out, Claude Code removed) does not open it again: the main window's cards say it. The server does not record a
-first setup as done while the terms, Claude Code (when used: found, not too old, notice accepted, not signed out) or
-the DarkRoom sign-in are missing (409, saying which). Loading or reading the guide changes nothing.
+(signed out, Pi removed) does not open it again: the main window's cards say it. The server does not record a
+first setup as done while the terms, Pi (when used: found, not too old, notice accepted) or
+the DarkRoom sign-in are missing (409, saying which). Loading or reading the guide changes nothing. A guide record
+of an earlier version (v2) counts as "completed before": the guide opens by itself, at **Terms** (the terms of that
+version no longer count), and once they are accepted it can be closed, with Pi still off. A record that names `claude`
+or `codex` as its step or in its notices is still read, not an error; its retired notices are not carried into the
+record written when the guide is closed.
 
-**Fix in setup.** In Settings → Accounts and on the main window's cards of a Claude Code that is not found, too old or
-not signed in, once the guide has been completed, it opens the guide as a visit to the Claude Code step alone: no list
-of steps, no **Back**, and **Done** in the place of **Continue**, held back by the same needs. **Done** accepts the
-notice if its box was ticked and returns; the close button and Escape return at any time without accepting it. Either
-goes back to Settings → Accounts or the main window, the focus on the button (or, once it is gone, on the choice or the
-message box). A visit writes nothing of the guide's record or of Safety; the choice of whether Claude is used is saved as
-soon as it is made, as everywhere. The card that asks to accept Claude Code's notice is as before.
+**Fix in setup.** On the main window's cards of a Pi that is not found or too old, once the guide has been completed, **Fix in setup** opens the
+guide as a visit to the Models step alone: no list of steps, no **Back**, and **Done** in the place of **Continue**, held back by the same need (the
+program found and not too old). The close button and Escape return at any time. Either goes back to the main window, the focus on the button (or,
+once it is gone, on the message box). A visit writes nothing of the guide's record or of Safety. Settings, Models has no such button: its problem
+block (only while Pi is not found or too old) has the instructions and its own **Check again**, which reads the state and the list of models again.
 
-**Claude not in use.** Chosen on the guide's step or in **Settings → Accounts → Claude Code** (**Use Claude** /
-**Don't use Claude**), and kept in `claude-use` (0600) in the assistant's directory; without the file Claude is used, and
-a file that can't be read or holds anything else counts as not in use. While it is not in use the Assistant runs no
-`claude` at all (no version check, no sign-in check, no model list, no reply). Saved conversations, all of them, can be
+**Pi not in use (removed 2026-12-22).** There is no such choice any more: Pi is always used. What follows is kept only for the engines of a test build, and for an old `pi-use` file, which is read and ignored. It was: chosen on the guide's step or in **Settings → Accounts → Pi** (**Use Pi** /
+**Don't use Pi**), and kept in `pi-use` (0600) in the assistant's directory; without the file Pi is **not** used (it is
+opt-in), and a file that can't be read or holds anything else counts as not in use. While it is not in use the Assistant runs no
+`pi` at all (no version check, no model list, no reply). Saved conversations, all of them, can be
 listed, read, exported and deleted; nothing can be sent, continued or unlocked (409, code `engine_off`). A card says
 **No engine configured. Go to Settings.**, Settings → Accounts says under the choice (only then) that saved
-conversations can be read, exported and deleted and nothing can be sent, the message box is disabled with that explanation, and the model, Ask before
-acting and padlock controls are hidden. Turning it off ends every Claude Code process, a check under way included: a
+conversations can be read, exported and deleted and nothing can be sent, the message box is disabled with that explanation, and the model and
+padlock controls are hidden. Turning it off ends every Pi process, a check under way included: a
 reply being written is stopped (Settings and the guide's step ask first) and an unlocked
 process, idle or not, is ended. Of several quick choices the last holds. Turning it on again does not open the guide; the
 usual cards say what is missing.
@@ -1877,12 +1919,9 @@ never true; nothing else is changed or added), and the page loads the frames aga
 contrast and reduced motion are unchanged. A save that fails puts the choice back and says so. An older `darkroom` ignores the
 file. (What the Mac app's window draws itself, the title bar's buttons and the window's edge, follows the system, not this setting.)
 
-**The engine's mark beside each chat.** With two or more engines in use, **Settings → General → Show the engine's mark
-beside each chat** (on by default) chooses whether each row of Recents starts with its engine's mark. Off, only the mark is
-taken out of the rows: the engine is still in the row's name for a screen reader ("title, Claude Code"), with no tooltip,
-and the model button, the chat's header, the new-chat menu and the engines in Settings are unchanged. It applies at once and
-is kept in `engine-mark` (0600) in the assistant's directory: `off` hides the marks, and no file, or anything else in it, shows
-them. With one engine in use the setting is not offered and the marks are as they were. An older `darkroom` ignores the file.
+**The engine's mark beside each chat** is a setting (**Settings → General → Show the engine's mark beside each chat**,
+`engine-mark`) that is offered only while two or more engines are in use. A build has one engine, so it is not offered
+and the rows of Recents carry no mark.
 
 **In the Mac app.** The app's web view adds `DarkRoomAssistantMac/1` to its User-Agent, and the page served to a request
 with exactly that product token is drawn for the app (`data-app="mac"` on its root element): the system font, a top row
@@ -1904,360 +1943,204 @@ screen records the guide as under way once more (`"again":true` below), so that 
 it is closed or finished. Removing `<dir>/setup` and reloading the page opens it too, as a first run (it can't be closed
 before it is completed).
 
-**What must be accepted before anything is sent.** The **terms**, in the guide: where what is sent goes; what the
-Assistant can do; Jobs you approve; figures (`<dir>/terms-accepted`). And Claude Code's notice, in its step of the
-guide or on a card in the main window: what is sent to Anthropic (`claude-notice-accepted`). The
-server refuses a message without them (409). The notices of earlier releases are asked again, also of those who
-accepted them: the one notice of then (`notice-accepted`) counts for nothing, and this `darkroom` never writes it, so
-that an older one on the same directory does not take accepted terms for consent to send to Anthropic (it shows its own
-notice again). The notices of full access, at unlocking, are not changed.
+**What must be accepted before anything is sent.** The **terms**, in the guide (`<dir>/terms-accepted`): where what is
+sent goes (to the provider of the model chosen in Settings, Models; in an unlocked conversation, also what
+Pi reads with its own tools; and that following the project's rules about which data may be sent is the person's responsibility); what the Assistant can do (it acts on DarkRoom for the person; when it uses DarkRoom's tools for a Job, a Session, an upload or the default output location an
+extension that ships with the Assistant asks on a card (an unlocked Pi can also run the darkroom program from its shell, which is not asked), as does a yes-or-no question from one of the person's own Pi extensions,
+unless Ask before acting is Never, which answers it yes); **Jobs it submits**
+(a Job it submits runs as the person, a custom Job runs whatever command it gives; DarkRoom's own limits for assistants
+apply); and figures. There is no notice of Pi's own any more (the first-use notice was replaced by one sentence in the terms, owner 2026-12-22, option B); what Pi can do unlocked is said when a chat is unlocked (the full-access notice, unchanged). The
+server refuses a message without the terms (409). The terms of earlier versions count for nothing (they are version `v6`), so everyone accepts them again. The notices and use files of Claude Code and
+Codex (`claude-notice-accepted`, `claude-use` and the like) are no longer read, nor removed: they stay in the directory.
+The notice of full access, at unlocking, is Pi's own (`pi-full-notice-accepted`; in `local`,
+`local-pi-full-notice-accepted`), at version `v5`.
 
 **Versions** (for who releases). Each acceptance, and the guide's record, carries a version; another version counts for
-nothing. The constants are in `pkg/assistant/setup.go`:
+nothing. The constants are in `pkg/assistant/setup.go` and `engine_pi.go`:
 
 | Constant | Raise it when | Effect on every user |
 |---|---|---|
-| `termsVersion` | the terms' wording changes | accepts them again before anything is sent; the guide opens at **Terms** |
-| `claudeNoticeVersion` | Claude Code's notice changes | accepts it again before using Claude Code; for who had accepted an earlier one, the guide opens at its step, once (the card stays) |
-| `guideVersion` | the setup should be seen again, with nothing new to accept | the guide opens from **Welcome** and can be closed (a `<dir>/setup` of another version counts as none). Now `v2` (raised at 2.4.0, so that everyone sees the guide once more, with its page for each engine; 2.2.0 and 2.3.0 wrote `v1`) |
+| `termsVersion` | the terms' wording changes | accepts them again before anything is sent; the guide opens at **Terms**. Now `v6` |
+| `piNoticeVersion` | Pi's notice changes | accepts it again before using Pi; for who had accepted an earlier one, the guide opens at its step, once (the card stays). Now `v3` |
+| `piFullNoticeVersion` and `piLocalFullNoticeVersion` | the notice of full access changes | accepts it again before the next unlock or unlocked message. Now `v5` (2.8.0: raised from `v4`; the notice says that DarkRoom gives Pi its own four skills) |
+| `guideVersion` | the setup should be seen again, with nothing new to accept | the guide opens from **Welcome** and can be closed (a `<dir>/setup` of another version counts as none). Now `v4` (2.8.0: raised from `v3`, so a guide that was done is shown again, with the new Accounts, Keys and Models steps) |
 
-`TestEachNoticesWordsArePinnedToItsVersion` reads each notice's words from the page and fails when they differ from
-those recorded for its version (`noticePins`, `notice_pin_test.go`): raise the constant, then record the new version
-and hash.
+`TestEachNoticesWordsArePinnedToItsVersion` reads the terms' words from the page and fails when they differ from
+those recorded for their version (`noticePins`, `notice_pin_test.go`), and `TestPisNoticesWordsArePinnedToTheirVersions`
+(`flip_test.go`) does the same for Pi's notices: raise the constant, then record the new version and hash.
 
-**Models.** Claude Code's models are chosen by alias (`opus`, `fable`, `sonnet`, `haiku`, or one Claude Code lists,
-below): the alias is what is saved and given to `--model`, so a newer version arrives by itself. A Claude Code
-conversation's model can also be `"default"`, which is what a
-new chat in the page uses unless another is picked (the menu's **Default**): at the start of every message it means the model of the conversation's Workspace,
-when that has one, else the Settings default. When that differs from what it meant before, the conversation records
-"Model changed to NAME (default)." and Claude Code is started again with it; choosing `"default"` records the same
-notice. Exports' list of models names only real models, by alias. The Settings default and a Workspace's model never
-take `"default"`.
+**Models.** Pi's models are the person's choice, from a short list, never from an alias.
+- **The list offered.** The Assistant offers the models named in `pi-model-list.json` in its directory
+  (`{"version":1,"models":[{"provider":"…","id":"…","label":"…"}]}`; `label` is optional; `"id":"*"` means every
+  model Pi lists for that provider) that Pi also lists as **ready**, which needs a sign-in to their provider in Pi.
+  To offer another model add a line with the provider and id exactly as `pi --list-models` shows them, then press
+  **Refresh** in Settings. Without the file a built-in short list is used; Settings, Accounts can write the file with
+  the built-in list in it, once, and never overwrites one. A file that exists replaces the built-in list (no merging);
+  a file that can't be read, is larger than 64 KiB, is a link or has no valid entry is ignored as a whole, and the page says so.
+- **Turning models on.** In Settings, Models (and the guide's Models step): a checkbox for each offered model, one marked **Default**,
+  and **Save models**. **No model is chosen for the person**: until one is turned on and marked, a chat can't start and says so, with a
+  link to Settings. A model that Pi no longer lists, or the list no longer names, stays visible in Settings only, and a chat that uses it is
+  refused with a sentence that says how to fix it (it is never replaced by another model silently).
+- **A chat is tied to one model.** Its `provider/id` is recorded at its first message; changing the default later does
+  not move existing chats. A chat's model can be changed between replies (**Changing the model**, below), only to an
+  enabled one.
+- **Asking Pi.** The list of ready models comes from Pi itself: a short-lived `pi --mode rpc --no-session --no-mcp
+  --no-context-files --no-skills`, with the environment of a chat, in a private empty folder, which is sent one
+  `get_available_models`, read for one answer, and ended; at most 20 seconds. Only each model's provider, id, name and API are read; the
+  rest is dropped and nothing of it is kept or logged. It is asked when the Assistant starts, when Settings opens and by
+  **Refresh**; never by a `GET` of the page. DarkRoom never reads Pi's `auth.json`.
+- **A provider that is not signed in** is not listed; a chat whose model is not ready is refused before the message is
+  saved ("… is not available now: Pi is not signed in to …, or the model was turned off in Settings …").
 
-**The model list.** The assistant asks Claude Code for its own list: when its notice is
-accepted and its version is one the assistant uses, once for each program file, in the background, as the assistant
-starts, as the notice is accepted and with `POST api/engines/claude/check` (**Check again** repeats a question that gave
-nothing); never from a `GET`. It runs
+**Ask before acting, per conversation.** With Pi the setting is not DarkRoom's own gate: Pi has no permission
+system, and DarkRoom's own limits for assistants apply whatever the setting says. The setting decides what is done with **the yes-or-no
+questions of Pi's extensions** (an extension's `confirm`): those of the extension that ships with the Assistant (before DarkRoom's
+actions) and the person's own:
+- **Ask** and **Auto** (Pi cannot judge risk, so Auto works as Ask): each question is a **card** in the page, headed "A
+  question from one of your Pi extensions", with the extension's own title and message as plain text (never markup;
+  the title cut at 200 characters, the message at 4,000, a cut said) and **Allow** or **Don't run**. A card waits for the
+  normal approval time (10 minutes, or the extension's own time limit when that is shorter), with the reply's time
+  limit paused. It is made, and kept, **whether or not a page has the conversation open**: a person who has gone to another
+  chat finds it again on coming back (a page that opens the conversation is replayed what the reply has said so far,
+  pending or final). Nobody answering in time, Stop, Delete or the end of Pi answer the extension "no" ("expired" is
+  said, not "declined").
+- **Never** answers **every** such question **yes**, at once, **in all chats**, locked or unlocked, whether or not
+  a page is open, and shows no card; the conversation records one line ("Answered yes by the Never setting: …")
+  so the person can see it afterwards. **A guard extension of the person's own (one that asks before a command or a delete,
+  say) is therefore bypassed**, in an unlocked chat too. This is deliberate, and said on the switch, in the guide and in
+  the notices.
+- Any other question from an extension (a choice, a text, an editor) is cancelled: it is not shown.
+A conversation follows the Settings choice, as each reply finds it, until it has a choice of its own (`always`, `risky` or
+`never`: given with its first message, or by `POST api/conversations/ID/ask`, refused while a reply is being written). A
+change is recorded in the conversation ("Ask before acting is now set to Never."), left out of exports, and takes effect
+with the next message. In the page `always` is **Ask**, `risky` **Auto** and `never` **Never**. The setting is kept in
+`ask-before-acting` (0600); an unreadable or invalid file counts as `always`. (The page's own approval cards for DarkRoom's
+tools, with their previews, are no longer made: nothing raises them with Pi.)
 
-    claude -p --input-format stream-json --output-format stream-json --verbose \
-      --setting-sources project --strict-mcp-config --tools "" --no-session-persistence
-
-in a new empty folder, in the locked environment with `DISABLE_AUTOUPDATER=1` and
-`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1`, writes one line,
-`{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}`, and closes its input. No message is
-sent and no model called (measured with Claude Code 2.1.335). Unlike the sign-in check, it does not set
-`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, so Claude Code makes its usual background connections: with that variable
-it lists its models without version numbers and without Fable (measured with 2.1.335). If your own environment sets it,
-it stays set, and the built-in list is then used. It is ended after 20 seconds, with anything it started;
-an answer over 1 MiB, a failing exit or an answer of another shape gives no list. Of the answer only each model's
-`value`, `displayName`, `description` and `overflow` are read; the rest, which can hold account details, and its error
-output are dropped. Listed are the entries that are not `default` and not `overflow`, whose value is 2 to 20 lower-case
-letters and whose name is plain text of 40 characters at most (a description over 120, or not plain, is left out);
-8 at most. An answer that names `opus`, `fable`, `sonnet` or `haiku` without a version number is not used at all.
-The list is kept in memory only. Without one, the built-in list is used: Opus
-5.5, Fable 5.2, Sonnet 5.5 and Haiku 5.5. A saved model that is no longer listed stays chosen, keeps working and is
-shown by its alias. `GET api/state` gives `models`, `model_labels`, `model_about` and, while the question is out,
-`models_asking`. A `model-labels` file left by an earlier build is not read.
-
-**Ask before acting, per conversation.** A conversation follows the Settings choice, as each reply finds it, until it
-has a choice of its own (`always`, `risky` or `never`: given with its first message, or by
-`POST api/conversations/ID/ask`, refused while a reply is being written). A change is recorded in the conversation
-("Ask before acting is now set to Never."), left out of exports, and takes effect with the next message, for which that
-conversation's Claude Code is started again if needed. A saved value that is none of these counts as `always`. An earlier
-`darkroom` ignores a conversation's own choice and drops it when it saves the conversation again, so it then follows
-the Settings choice (and such a version refuses the models `fable` and `"default"`).
-
-**Changing the model.** A conversation's model can be changed between replies
-(not while one is being written): the change is saved with the conversation, with the notice
-"Model changed to NAME." (such as "Sonnet 5.5"; an export's list of models records the alias), its idle Claude Code process is ended, and the next message continues
-the same Claude Code session with the new model (`--resume <session id> --model <new>`; the
-command line is otherwise unchanged).
+**Changing the model.** A conversation's model can be changed between replies (not while one is being written): the
+change is saved with the conversation, with the notice "Model changed to NAME." (the model's short name from the models list, for example "Claude Sonnet 5.6"; provider/id when the list has none), its idle Pi process is ended, and the next
+message continues the same Pi session with the new model (`--model` of the new start; the command line is otherwise
+unchanged). An export's list of models records the `provider/id`.
 
 **Settings** (the gear in the sidebar) is a dialog at most about 85% of the window high, with
 its sections in a list (a row of tabs on a phone, where it fills the screen): **General** (the
-model for new chats, **Ask before acting for new chats**, **Window style** and **Set up again**), **Accounts** (two boxed groups, one above the other: **Claude Code**, with the choice, one line of how it stands with
-its version when known, a problem first, where it was found, and **Fix in setup** when there is a problem (**Check
-again** while it is not found); and **DarkRoom sign-in**, with the user, the DarkRoom's address, since when, and Sign
+model for new chats, **Ask before acting for new chats**, **Window style** and **Set up again**), **Models** (the list of models, with the default, **Save models**, **Refresh** and where the list file is, and, only when Pi is not found or too old, one problem line), **Accounts** (two boxed groups, one above the other: **Providers**, with **Sign-in to providers** and **Environment variables for providers**; and **DarkRoom sign-in**, with the user, the DarkRoom's address, since when, and Sign
 out), **Conversations** (Delete all) and **About**. Only the
 section scrolls. It opens on General, or on the section last shown since the page loaded; the
 newer-version banner's **See About** opens About. Longer explanations are folded under
 **More**.
 
-**Claude Code not found.** A new chat shows one card, **Install Claude Code**: that it is not found, **Fix in setup**
-and **Check again**. The guide's step has the one sentence on installing it (follow Anthropic's installation
+**Pi not found.** A new chat shows one card, **Install Pi**: that it is not found, **Fix in setup**
+and **Check again**. The guide's step has the one sentence on installing it (follow Pi's installation
 instructions, then **Check again**; the Assistant installs nothing; on your own computer with the command to copy,
 above) and where it was looked for, with what to do about it, folded under **More**. The message box has no model menu and
-Send is blocked; the notice card is not shown while the program is not found; Settings → General has no **Model for new
-chats**. The setup guide and Accounts say what is missing, and so does an existing conversation (a card with **Fix in
-setup**).
+Send is blocked; the notice card is not shown while the program is not found. The setup guide and Accounts say what is
+missing, and so does an existing conversation (a card with **Fix in setup**).
 
-**Codex.** The Assistant can answer a conversation with Codex instead of Claude Code. This is OpenAI's Codex, **the
-user's own**: the official, unmodified `codex` program (version 0.174.0 or later: DarkRoom was tested with 0.174.0; an older one, a pre-release or special build, or one whose version can't be read is not started, and every start checks what Codex reports of its own approval policy, sandbox and reviewer), installed by the user and signed in by
-the user with their own ChatGPT account (`codex login`, then Sign in with ChatGPT, in a terminal). It is run as `codex
-app-server`, one process per conversation, with the sign-in method forced to ChatGPT: a Codex signed in with an API key or
-another account type is refused with a message that says to sign in again with ChatGPT. darkroom does not read or copy
-the Codex sign-in, asks Codex only which type of account it has, never talks to OpenAI itself, and removes from Codex's
-environment the Jupyter tokens and every `OPENAI_*`, `AZURE_OPENAI_*`, `CODEX_API_KEY`, `CODEX_ACCESS_TOKEN` and other
-`CODEX_*` key, token, secret or password variable (`CODEX_HOME`, `CODEX_CA_CERTIFICATE` and `SSL_CERT_FILE` are kept). It
-checks its version in a throwaway home directory, never in the user's own. Whether Codex is signed in is asked by **Check again** (the engine check, a POST, never reading the page's state), only while Codex is used and found: a short-lived `codex app-server` in the user's own Codex home, in a throwaway working folder, is asked `account/read` without refreshing a token, and only the type of the sign-in is read (nothing else of the account is kept, shown or logged; no thread is started and no model is called). A ChatGPT sign-in is shown as signed in; no account, an API key or another type as not signed in (a conversation refuses those too). A check that can't be answered (a failed or slow question, a version that is not used, the page left, Codex turned off) says nothing, and the sign-in is then learned when a conversation starts (Codex's account is read again, and a missing or non-ChatGPT one is refused before anything is sent). `codex` is looked for, in
-order, at `$HOME/bin`, `$HOME/.local/bin` and `/soft/local/bin` and, in a Session, also at `$HOME/.npm-global/bin` (after `$HOME/.local/bin`) and, in
-`--context local` on macOS and Linux, also at
-`$HOME/.npm-global/bin`, `/opt/homebrew/bin` (macOS) and `/usr/local/bin` (an executable regular file; a link to one is
-accepted); never `PATH`, and the Assistant installs nothing.
+**Engines.** A build offers a list of engines (`Registry`) and its first is the build's default. This build's is one engine,
+Pi, so none of the following has a control in the page: a conversation is saved with the engine it was started with
+(`pi`); the file `default-engine` (which engine new chats use) and the **Engine for new chats** and **New chat with**
+choices exist only for a build of several engines; `--engine ID` (hidden) limits a run to one engine.
+`GET api/state` has no `engines` block with one engine. Pi is always used: no use switch (an old `pi-use` is ignored) and no notice of its own (an old `pi-notice-accepted` is ignored); what is sent is said in the terms (`v6`).
 
-- **Choosing it.** Codex is never the engine for new chats on a fresh install. With both engines used and found,
-  **Settings → General → Engine for new chats** chooses it. In the setup guide each engine has its own page with
-  **Use** / **Don't use**; **Continue** on a page makes that engine the engine for new chats only when the current
-  one is not used or not found and this one is used and found (a user with only Codex can use it from its page). The
-  choice is saved in `default-engine` (0600) in the assistant's directory, and only when more than one engine is
-  offered; without the file the default is Claude Code. **On the new-chat screen**, with two or more engines used and
-  found, **New chat with {engine}** is a menu button: choosing an engine there is for that chat only (it resets the
-  chat's model and unlock state; **New chat** returns to the Settings choice; an engine that stops being used or
-  found falls back to it) and the message names the engine. A new conversation can also name its engine (`POST api/messages` with `engine`). **A
-  conversation keeps the engine it was started with**: it can't be changed, and a message for it that names another
-  engine is refused (409). The page shows each conversation's engine by its mark (beside the message box and in Recents).
-- **Notice, terms and use.** Codex has its own notice (what is sent to OpenAI under the user's ChatGPT account), its
-  own notice of full access, and its own use switch (**Settings → Accounts**: **Use Codex** / **Don't use Codex**, kept in
-  `codex-use`), each accepted or set separately from Claude Code's. Neither engine's acceptance counts for the other.
-  **Codex is not used until you choose it**: without `codex-use` Codex is not used, and only the choice **Use Codex** (in the
-  setup guide or in Settings, Accounts) writes it. Nothing is written by leaving Codex as it is, and a file that can't be
-  read or holds anything else counts as not in use. (Claude Code is the other way round: without `claude-use` it is used.)
-  The setup guide has one page for each engine the build offers, in registry order with the default first, between
-  Terms and the DarkRoom sign-in; each shows the engine's own status, install and sign-in help and notice. The page of
-  the engine new chats start with asks for what it always did; any other engine's page never holds **Continue** for
-  "not found", "too old", "checking" or "signed out" (a note instead), and only an unticked notice on a found engine
-  holds it. **Don't use** asks for nothing and saves nothing; Codex starts as Don't use. A raised notice of a used,
-  found, non-default engine opens the guide at that engine's page and holds it until accepted or Don't use. **Fix in
-  setup** opens an engine's page alone. The saved step is still `claude` for every engine page. The full access notice
-  is not a guide step but is asked before the first Codex conversation.
-- **Full access only.** A Codex conversation has no DarkRoom only (locked) mode: the page says so, and its first
-  message carries the unlock, once the full access notice is accepted (a locked message to Codex is refused with 409).
-  Codex then works as the user's own Codex does in a terminal: in the user's home directory (in a Workspace, its
-  folder), with the user's own Codex settings, plugins, MCP servers and `AGENTS.md`, plus DarkRoom's tools. DarkRoom's
-  instructions replace the developer instructions of the user's own Codex settings for that conversation. **What the
-  user's own Codex settings and rules allow runs without asking**, which can include reading files and running commands:
-  the user's own approval policy decides what Codex asks about. If those settings would let tools run without asking at
-  all, the conversation's thread is opened with the approval policy `on-request` instead, and if they name another
-  reviewer for approvals, with the user as the reviewer; the page says so, and the user's Codex settings files are
-  not changed. **Ask before acting** applies to DarkRoom's own tools (each one it lets run is set to run, every other to
-  ask), as in a Claude Code conversation.
-- **Command approval cards.** A command or file change that Codex asks about is shown as a card in the page, with the exact
-  command or file change, where the user chooses Run or Don't run (an MCP tool's approval is a card too). Only one answer
-  for that request exists: DarkRoom never answers for the session, adds a rule that lasts or widens a scope. A permission
-  request, and anything else Codex asks that has no card, is refused. A card that is stopped ends the reply.
-- **A request with a field DarkRoom does not know is refused.** A command, file change or MCP tool approval is checked against the
-  list of fields DarkRoom knows for its kind: those it reads, and the ones present in the command, file change and MCP requests
-  recorded from Codex 0.172.0, 0.173.0 and 0.174.0 that change nothing it answers (a command's `commandActions`,
-  `proposedExecpolicyAmendment` and `startedAtMs`; an MCP request's `message`, `mode`, `requestedSchema` and the `_meta` fields
-  `tool_annotations`, `tool_description`, `tool_params_display` and, in 0.172.0's, `persist`), and a few keys of the protocol's schema
-  that it never reads (`proposedNetworkPolicyAmendments`, `elicitationId`, `url`). A field whose value is null counts as absent (Codex
-  writes an unset optional field as null); any other value, however empty, counts. Any other field, at the top of the request or in `_meta`, gets no card and is answered with the decision
-  Codex offered that says no (decline, else cancel; an MCP request is declined), never an accept, and the page shows a line that
-  names the request and the field's name, never its value; the reply goes on, unless Codex offered only cancel, which ends it. The fields that widen a request (a network host,
-  extra permissions, a grant root, another environment) are refused as before. Notifications and items of a kind DarkRoom does not
-  know are shown as plain calls and nothing more. The lists are `codexCommandRequestKeys`, `codexFileRequestKeys`,
-  `codexElicitationKeys` and `codexElicitationMetaKeys` in `codex_approvals.go`.
-  A key spelled with another letter case than a known one (null or not) and a key given twice are refused too: DarkRoom's decoder fills a
-  field from a key of any case and keeps the last of a repeated key, while Codex reads the exact key and never repeats one, so either
-  could hide a widening field. An MCP request whose `mode` is present and is not `form` (the address mode) is declined.
-- **A Codex newer than the newest one DarkRoom was tested with** (0.174.0) runs, and says so: at the start of the conversation's
-  Codex (not at each message) a notice names the tested and the running version, says that it runs and that Codex's approval
-  questions are still asked here, and asks to update DarkRoom if a card looks wrong or is refused. With it, the names (cleaned,
-  at most five shown) of the experimental, beta or under-development features that this Codex has turned on are listed: only to
-  be said, never a reason to refuse. A tested version says nothing. No record of having shown it is kept; the notice itself is part of the saved conversation and of its export, like other notices.
-- **What this does not guard against.** Every start checks, from what Codex itself reports, that its approval policy asks, that the
-  reviewer is the user, that it runs in the conversation's folder and that the two features that let a request grant more than its
-  card shows are listed and off; none of that is assumed from the version number. A newer Codex could still weaken a guarantee in
-  ways that cannot be seen from here: a new way of granting more that is not among the two known features; a changed meaning of an
-  approval policy or sandbox name (the policies and sandboxes were measured on 0.172.0 to 0.174.0, and a name DarkRoom does not
-  know counts as one that does not ask, but a known one is taken to mean what it meant); the policy `granular`, which is counted
-  as one that asks; an unknown optional field that arrives as null, which is not noticed; or a field of an approval that a new version adds to a kind DarkRoom does not check as a whole.
-- **The folder is untrusted unless the user's Codex settings say otherwise.** If the user's Codex settings have no trust
-  entry for the conversation's folder or its repository's root, the conversation starts with the folder treated as
-  untrusted and the page says so (Codex may then not load `AGENTS.md` or `.codex` settings there, and may ask more often);
-  DarkRoom writes nothing to the user's Codex settings, but Codex itself may add a trust entry there when it starts in a
-  folder that has none. If an entry appears there while Codex is being started, the
-  conversation is stopped before anything is sent, and the page names the entry: DarkRoom holds it back and does not
-  start Codex there again until the user has removed it or set it to untrusted. Codex is also not started if its trust
-  settings can't be read, if it does not say that it runs in the conversation's folder, if it does not confirm that its
-  features `exec_permission_approvals` and `request_permissions_tool` are off, or if the user's settings would let tools run
-  without asking (or name a reviewer other than the user) and Codex does not accept the request to ask the user. Each of
-  these says what to do and that nothing was run.
-- **Workspaces with Codex.** A Workspace's acknowledgement of unlocked use is **for one engine**: the one given for Claude
-  Code does not let Codex use the folder (`POST api/workspaces/ID/acknowledge-full` takes `engine`; Codex's are kept in
-  `codex-workspace-ack.json`, never in `workspaces.json`). **Confine to this folder is not available with Codex**: a
-  Codex conversation in a Workspace that has it on is refused ("a folder's file tools and confining to a Workspace folder
-  are not available with Codex"), and Codex is not started. Turn it off for that Workspace (after its confirmation, which also
-  applies to its Claude Code conversations) or use No workspace; Codex's own sandbox decides what its commands and
-  file changes can reach. DarkRoom's file tools for a locked conversation's Workspace folder are not used with Codex
-  (there are no locked Codex conversations).
-- **Codex's models.** The page offers the models Codex lists (`model/list`, asked of a short-lived Codex in a throwaway home, so
-  there is a menu before any chat) and a new chat uses the model chosen in Settings (the file `codex-model`), else the one Codex marks as its default, else the first. Once a Codex chat has
-  started, the list can be the account's own (asked of that chat's Codex after its sign-in is confirmed) and replaces the first one.
-  A list that can't be had (not signed in, an error, an empty list, an older Codex) never discards a good one. When Codex gives no
-  list there is no model menu and nothing is passed to Codex, which uses the model your own Codex is set to use. A chat saved with
-  that choice (stored as `own`) keeps working and is named **Your Codex's own**. The Settings choice is the file `codex-model`, not
-  Claude Code's `default-model`.
-- **What the page says Codex does not have.** DarkRoom's
-  skills are not given to Codex, so its figures may look different and **Make a tutorial…** is not offered. A network request from Codex is declined without
-  a card. Whether Codex is signed in is shown once **Check again** has been answered, and else learned from the first message. Each is said in the page
-  where it matters, in one sentence.
-- **Conversations and files.** A Codex conversation is saved like another, with its `engine` and `engine_rev` (so that
-  2.3.0 reads it as another engine's and never rewrites it). Codex keeps its own copy of the
-  conversation under `~/.codex/sessions/`, which **Delete** and **Delete all** do not remove: the page says so; delete it
-  there to remove it. **Delete all** deletes conversations only, of both engines.
-- **What is sent to OpenAI.** What the user types, what DarkRoom's tools return to Codex (Job and file names, parameters,
-  commands, log lines, output names and images) and, in a full access conversation, what Codex reads (files, the output
-  of commands, web pages) is sent to OpenAI under the user's own ChatGPT account, by the user's own Codex, as in the user's
-  own terminal. Following the project's rules about which data may be sent there is
-  the user's responsibility.
-- **Going back to 2.3.0.** 2.3.0 on the same assistant directory opens its own setup guide from **Welcome** (it does not know the guide's record, version `v2`, so it counts it as a guide completed before: the guide can be closed, and closing it writes a `v1` record, after which 2.4.0 shows its guide once more), lists every conversation,
-  shows a Codex one as **Read-only conversation** (below) without rewriting it, leaves `workspaces.json` as it was, and
-  adds only its own files; **Delete all** there removes conversations only. It does not offer Codex.
-
-**Saved conversations from another engine.** A conversation file that names an `engine` that this run does not offer
-(a Codex conversation in a run with `--engine claude`, a Claude Code one in a run with `--engine codex`, or any engine
-this version does not know), and any one that an **earlier test version of the Assistant** made with Codex (it has no
-`engine_rev`: this version can't continue it, and says so), is read only: it is listed, can be read, exported (the export names
-that engine and its version, not Claude, and holds no session id) and deleted, and nothing else. The page shows a
-**Read-only conversation** card with **New chat**, the message box is disabled, and its menus offer only **Export as…**
-and **Delete**. The server refuses a message, an unlock, a model, an Ask-before-acting choice, a new name and a move to
-a Workspace (409); the saved file is never written again, and its session id is never given to Claude Code. Its
-`GET api/conversations` and `GET api/conversations/ID` entries carry `engine` (and the latter `engine_version` and
+**Saved conversations from another engine.** A conversation file that names an `engine` this run does not offer (one made
+with Claude Code, with Codex, or with an engine this version does not know), and an unstamped one (an earlier version
+made it with Claude Code), is listed, can be read, exported (the export names that engine and its version, not Pi, and
+holds no session id) and deleted. **What more can be done depends on it:**
+- **It can be continued with Pi** when it has no engine in its file (an earlier version made it with Claude Code), or was made with Codex of the version that wrote an archive of its own turns (revision 1 or none), is not too large (no room is left for Pi's replies when the saved conversation is within 64 KiB of
+  its size limit). The page shows it as **Earlier conversation**, its message box and model choice are on, and the hint
+  says to choose a model and send a message. Sending the first message after a model was chosen does not send it: it
+  shows a card, **Continue this conversation with Pi?**, with the person's message below ("Your message, not sent yet") and
+  the buttons **Continue with Pi** and **Don't continue**. The card says which program made it, that its earlier text (what
+  the person and the assistant wrote; not tool results, files or images) is sent to the provider of the chosen model
+  (`provider/id`), that from then on the conversation belongs to Pi (an older version of the Assistant would show it but could
+  not continue it with Claude Code), and that nothing has been changed or sent yet (an earlier unlocked conversation says that
+  it starts locked with Pi; one in a Workspace that exists says that it is in the Workspace NAME, that with Pi it starts locked and that Pi
+  does not use that Workspace's folder until you unlock it; the same sentence is added to the hint and to the saved notice line). The card waits as every card does (10 minutes; kept for a person who has gone to another chat),
+  and **Never does not answer it**: it is consent to send a conversation to a provider, and only the person gives it.
+  On **Continue with Pi** the model is checked again, the file is rewritten in one step as a Pi conversation with the
+  message added (if the file changed meanwhile nothing is written and the message must be sent again), and Pi starts, **locked**,
+  and is given the earlier text as one saved text, newest kept, at most 32,000 characters (a saved notice says when something
+  was left out; the person's and the assistant's texts and one line for each tool use, with its name and Job number). The
+  earlier session ids are kept only to be removed from exports. The export then says that earlier replies were written by the
+  earlier engine, and Delete says that the earlier engine keeps its own copy of the conversation, which darkroom does not delete (under
+  `~/.claude/projects/` or `~/.codex/sessions/`: delete it there yourself).
+- **It stays read only** when it says `claude` or is Codex's of a newer revision, is of an engine this version does not know, or is too large (a
+  conversation in a Workspace that exists **is** continued, 5c-3: it stays in the Workspace and starts locked, adoption never carries over an
+  unlock, and what the earlier version saved about the Workspace (its model, Confine, trusted files, acknowledgement) is not used with Pi;
+  only a Workspaces file that can't be read keeps it read only, with the sentence "This conversation's Workspace can't be read, so it can't be
+  told whether it can be continued. Nothing was changed."). The page shows a **Read-only
+  conversation** card with **New chat**, the message box is disabled, and its menus offer only **Export as…** and **Delete**;
+  the server refuses a message, an unlock, a model, an Ask-before-acting choice, a new name and a move to a Workspace (409); the saved
+  file is never written again, and its session id is never given to any engine.
+Its `GET api/conversations` and `GET api/conversations/ID` entries carry `engine` (and the latter `engine_version` and
 `engine_not_offered`).
 
-**Third-party marks in the page.** The engine's mark, in the rows of Recents, the chat's header, the start line of a new chat, the **New chat with** button and its menu, and the model button in the message box, is
-its vendor's official mark, drawn by the page from the engine's descriptor (`engine_claude.go`, `engine_codex.go`, delivered in the generated `engines.js`; no external file), unaltered: the path data is the file's own (a test
-pins its hash), and nothing is stretched, cropped or recoloured.
-- **Claude**: "Claude Spark - Clay.svg" (`#D97757`, the file's own colour, kept in light and dark) from Anthropic's press kit, `https://www.anthropic.com/press-kit` (zip, fetched 2026-12-02; no licence text in the kit). The name and the mark are Anthropic's; the mark here only names the user's own Claude Code and implies no affiliation, endorsement or sponsorship.
-- **Codex / OpenAI**: "OpenAI Blossom", black variant (`OAI_OpenAI-Blossom_Black.svg`, viewBox `0 0 716 716`, the file's own path data, whose hash a test pins), drawn with `currentColor`, which the page sets to pure black in the light theme and pure white in the dark one (also with the Appearance setting), in every place, whatever the colour of the text around it; these are the two variants OpenAI publishes. In forced-colours mode it is the system's text colour. No other colour is added to it and nothing is stretched or cropped. From `https://cdn.openai.com/brand/openai-logos.zip`, linked from OpenAI's Design Guidelines, `https://openai.com/brand`. By using the logos one agrees to OpenAI's Marks usage terms on that page: use the logo only when it directly relates to OpenAI's services, exactly as provided, without implying endorsement, and never more prominently than one's own. The mark here only names the user's own Codex. The Blossom is drawn 1.9 times larger than its box (a scale in `app.css`) only because its file keeps clear space inside its square; it then covers about as much as the other mark. Written permission from OpenAI has not been asked; the owner decided on 2026-12-11 to use the official mark.
+**Third-party marks in the page.** The engine's mark (the rows of Recents with several engines, the chat's header, the
+start line of a new chat and the model button in the message box) is, for Pi, the letter pi, drawn in the page from the engine's
+descriptor (`engine_pi.go`) in the page's text colour. It is not Pi's own logo.
 
 **Reading your object storage (the storage key).** The assistant can list, describe and read files in your object storage
 (`storage_list`, `storage_stat` and `storage_read` of `darkroom mcp`), with the S3 key that **you** make with `darkroom storage
 login` in a terminal. It never makes, rotates or revokes a key (DarkRoom refuses that to an assistant's sign-in), there is no
-place in the page to type one, and the key never enters the page, a message, the history or the engine's environment.
+place in the page to type one, and the key never enters the page, a message, the history or the environment given to Pi.
 
 - **Whose key, from where.** `darkroom assistant` resolves your own CLI directory once at start (`$DARKROOM_CONFIG_DIR` as you set it,
   else `~/.darkroom/v2`) and gives it to its `darkroom mcp` alone, in `DARKROOM_STORAGE_KEY_DIR`; `darkroom mcp` reads
-  `object-key.json` there at every call. The engine (Claude Code or Codex) is started without that variable, and a value of it in
+  `object-key.json` there at every call. The engine is started without that variable, and a value of it in
   your own environment is removed. A key made for another DarkRoom or another user, an expired one, or none, is answered in one
   sentence that says to run `darkroom storage login`; the assistant then sends nothing to the storage.
-- **The engine is kept from your DarkRoom folder.** In an unlocked chat of Claude Code the assistant adds deny rules for reading
-  that folder (which also holds your own sign-in) to the chat's `--settings`: `Read(//folder/**)` for the file tools (also in any
-  case on macOS and Windows; on Windows the path is written in Claude Code's documented POSIX form, `Read(//c/<your profile folder>/.darkroom/v2/**)`), and, where the chat runs in Claude Code's sandbox (a confined Workspace chat on your own computer), the folder in
-  the sandbox's `denyRead`, so that shell commands are kept from it too. **Not covered, plainly:** the rules above stop Claude Code's own file tools and, in a confined chat on your own computer, shell
-  commands that read the folder. They do **not** stop an unlocked chat from getting the secret through a shell: (a) in an
-  unlocked chat that is not confined, and in every chat in a DarkRoom Session, which has no sandbox, shell commands run
-  unrestricted and only the file-tool rule applies (`cat` of the file works); (b) `darkroom storage setup aws` and `rclone` write
-  copies of the key outside the folder (`~/.aws/credentials`, the rclone configuration), which no rule here covers; (c) the
-  command line's own commands that print it (`darkroom storage setup env`, `credential-process`) can be run by that shell. **On Windows** there is no sandbox at all: the guard is these Read deny rules only, and `type` or a PowerShell command in an unlocked chat reads the folder (a `DARKROOM_CONFIG_DIR` that is not a plain local drive path (for example a UNC, device or volume path, a link that resolves to one, a relative or trailing-slash path, or one with a `* ? [ ] ( ) { }` character) is refused and the chat is not started, with a message that says to use a folder on a local drive such as `C:\Users\you\.darkroom\v2`; a folder reached through a junction or link is denied under its real place as well as as given, found with the system's final path). Other Windows names for the same folder (8.3 short names such as `DARKRO~1`, trailing-dot names, `\\?\` and `\\localhost\c$` forms, non-ASCII case variants) may not be matched by these string rules: how Claude Code canonicalises Windows paths is not verified (CLI-WINDOWS-KEYGUARD-ALIASES). An
-  unlocked chat can read your files, as it always could, and says so in its setup text. **Codex has no such rule at all:** no
-  Codex setting denies reading one folder without replacing your own sandbox choice, so DarkRoom does not set one (decision of
-  the owner, 2026-12-12, recorded as ASSISTANT-S3-CODEX-KEY-READ); an unlocked Codex chat can read the folder like any file of
-  yours. The key is never put in what Claude or Codex is sent by DarkRoom, only kept where the command line keeps it.
-  A folder whose name has a character that a rule could read as a pattern (`* ? [ ] ( ) { }` or `\`) can't be written in a rule,
-  so an unlocked Claude Code chat is refused, with a sentence, rather than started unguarded. In the sandbox's `denyRead` the
-  folder is only added when it can be written as a sandbox path (no space, for instance): a `DARKROOM_CONFIG_DIR` that can't is
-  covered there only by the sandbox's default rule for your home folder, which covers the default `~/.darkroom/v2`. Whether the
-  sandbox's `allowRead` of a Workspace folder wins over a `denyRead` for a key folder inside that folder is **unverified**.
-  A locked chat (DarkRoom only) has no shell and none of Claude Code's file tools; in a trusted Workspace it has DarkRoom's
-  `folder_list`, `folder_search` and `folder_read`, which could read the key folder only in the rare case that
-  `DARKROOM_CONFIG_DIR` lies inside that Workspace's folder (a known limitation).
-- **Settings, Accounts** has a **Storage key** line, read-only, from the key file on the server side: found with its expiry date,
+- **Pi is not kept from your DarkRoom folder.** The old guard (deny rules and a sandbox for Claude
+  Code) has gone with that engine, and Pi has no sandbox; the shipped `block-dirs.ts` keeps Pi's file tools out of `~/.darkroom/assistant/config` and `~/.darkroom/v2` and scans shell commands for them, best effort, but it is not a boundary: an unlocked Pi can still read them another way and can run the `darkroom` program, and other `DARKROOM_*_DIR` locations are not covered. In a **locked** conversation Pi has no shell and no file tool, so it
+  can't read the folder. In an **unlocked** one Pi has `bash`, `read` and the rest, and can read what you can, the key
+  and your sign-in (`object-key.json` and the CLI's own sign-in in your DarkRoom folder) included, and so can anything it runs;
+  the unlock dialog says so. `darkroom assistant` gives the folder to its `darkroom mcp` alone
+  (`DARKROOM_STORAGE_KEY_DIR`), never to Pi's environment, and a value of it in your own environment is removed; that does
+  not stop an unlocked Pi from finding the file.
+
+- **Settings, DarkRoom** has a **Storage key** line, read-only, from the key file on the server side: found with its expiry date,
   not found, expired, made for another DarkRoom or user, or unusable; never the key. In `GET api/state` it is `storage_key`
   `{state: found|none|expired|other|unusable, expires: "YYYY-MM-DD"}`.
+- **Settings, DarkRoom** also has a **Notebook token** line, the same in shape (`notebook_token` in `GET api/state`, the same states, read now from the token file in
+  your own command-line directory with the same checks as the desktop tools; never the token, its id or the Hub's address). When a line is not found,
+  expired, for another DarkRoom or unusable, the page gives what it is for in one sentence (the storage key lets the assistant list and read files in your object
+  storage; the notebook token lets it reach your running Sessions; the token itself can reach every running Session of yours, terminals included, and the assistant uses it only for files), the command to run in a terminal
+  with a **Copy** button (`darkroom storage login`, `darkroom session login`), noting that the CLI must be signed in first (`darkroom login`) and that a code from your authenticator app may be asked for and is typed in that terminal. In a Session (`--context session`) the notebook token line is not shown (`notebook_token` is absent), as the `session_*` tools are not offered there. The page never makes,
+  changes or shows either (owner 2026-12-23: shown, with instructions, not made in the page).
 - Not in `darkroom mcp --read-only`: the Jobs panel's runner, the provenance and quota readers never serve or call these tools.
-- **Copying to and from the Workspace folder** (`storage_download`, `storage_upload`; owner decisions of 2026-12-12). Only the chat's Workspace
-  folder, never overwriting, never deleting, and asked for according to the chat's **Ask before acting** setting. **Plainly:** (a) in a chat
-  set to **never ask**, an upload goes without a card; (b) the limits above still apply to what an unlocked chat can do by other
-  means: an **unlocked** chat can read and write your files with its own tools, and a Codex chat can read your DarkRoom folder
-  (the key and the sign-in), so a model that is steered by something it read could still copy a secret into the Workspace folder
-  by those means and then upload it with `storage_upload`, which the Workspace-only rule does not prevent; the protection is the
-  card (in the asking modes) and the key's own reach, not the tool; (c) the Workspace folder holds what the engine or you put in
-  it, and an uploaded file is exactly what is there; (d) a file that is changed while it is uploaded is reported, and the object
-  is left for you to check (nothing is deleted); (e) **a shared location:** text planted in an object, a log or a file the
-  model reads can make it upload a Workspace file to a location where other users can see it (a shared `read_write` location);
-  the card shows the location as the model wrote it and does not mark it as shared (not done: the call carries no such fact), so
-  read the card; (f) **a download can place code that runs later**: a new `conftest.py`, a `*.pth` file, a `GNUmakefile` beside a
-  `Makefile`, a `package.json` or `pyproject.toml`, a script, anything your next command or build picks up. Hidden names, `CLAUDE.md`
-  and `AGENTS.md` (also `.local`/`.override`) are refused, but the list is not a guarantee (the files design says the same); (g) a
-  locked chat whose folder you trusted has these tools too (owner decision 2026-12-12), and a folder trusted under the older wording
-  is asked about again; (h) the copy tools check the Workspace folder, hard links (an upload of a file with several names is refused)
-  and your DarkRoom folder themselves, by name and by identity; unlike the folder tools they do not open the folder as an `os.Root`.
+- **Copying to and from a Workspace folder** (`storage_download`, `storage_upload`) needs a chat's Workspace folder to copy to
+  and from; an **unlocked** Pi chat in a Workspace has it, a locked one and a chat in no Workspace have none, so `darkroom mcp` refuses both for them.
 
-**Modes (the lock).** Each conversation is **locked** (DarkRoom only) or **unlocked** (full access). Every new conversation
-starts locked; there is no setting for it. A conversation can be unlocked (**Unlocking**, below) and is then unlocked
-for good: nothing locks it again (an idle exit, a model change, a Workspace move or a restart of the assistant keep
-the state it has).
-This describes Claude Code. A Codex conversation has full access only and no locked mode (**Codex**, above).
+**Modes (the lock).** Each conversation is **locked** (DarkRoom's tools only) or **unlocked** (full access). Every new
+conversation starts locked; there is no setting for it. A conversation can be unlocked (**Unlocking**, below) and is then
+unlocked for good: nothing locks it again (an idle exit, a model change, a Workspace move or a restart of the assistant
+keep the state it has).
 
-- **DarkRoom only** (locked): everything above.
-- **Unlocked (full access)**, with Claude Code: the user's own Claude Code as in a terminal of their Session, started in
-  their home directory (`$HOME`, where a Session's terminal starts; in a Workspace, its folder:
-  **Workspaces**, below), as:
-
-  ```
-  claude -p --input-format stream-json --output-format stream-json --verbose
-    --mcp-config <dir>/run/<conversation>/mcp.json
-    --allowedTools mcp__darkroom__list_storage_locations … (as Ask before acting says)
-    --permission-prompt-tool mcp__darkroom-confirm__approve --setting-sources user,project,local
-    --model opus|fable|sonnet|haiku [--resume <Claude Code session id>]
-  ```
-
-  (In a Workspace with **Confine to this folder** on, the default, two more arguments follow: **Workspaces**, below.)
-
-  No `--tools` and no `--strict-mcp-config`: Claude Code's built-in tools (shell, files, web)
-  and the user's own MCP servers load, with their settings (user, project, local: permission
-  rules, hooks, skills, plugins, CLAUDE.md). The App sets no permission mode (never
-  `--dangerously-skip-permissions` or `--permission-mode`): the user's own `defaultMode` applies,
-  else Claude Code's default for `-p` runs, `default` (Manual). A terminal of recent Claude Code
-  starts in `auto` instead, so here Claude Code asks more often: to ask less, set `defaultMode` in
-  your Claude Code settings. Claude Code's environment is the user's own (as in a terminal: its
-  shell's `darkroom` uses the user's own `DARKROOM_CONFIG_DIR`, or none); only DarkRoom's server in
-  `mcp.json` gets the assistant's sign-in. What the user's settings allow runs without
-  asking; anything Claude Code would ask about in a terminal reaches `approve` and is a card:
-  Bash as the command (a code block) and its description, Write as the file and its content,
-  Edit as the file, the text replaced and its replacement, WebFetch as the address, WebSearch as
-  the query, any other tool (another MCP server's, say) as its name and arguments (objects and
-  lists pretty-printed), with **Exact call (JSON)** collapsed; Run and Don't run as for DarkRoom's
-  cards (single use, bound to the exact arguments, 10 minutes, Stop denies, a reload shows it). A
-  tool not listed in the conversation's `system/init` is denied. A `PermissionRequest` hook of
-  your own that answers "allow" can still run things without waiting for the card (the unlock
-  dialog, the notice of full access and the cards of an unlocked conversation say so). DarkRoom's acting tools ask (with
-  their previews) as Ask before acting says, unless your own Claude Code settings allow them (an
-  allow rule, or a permission mode such as `auto` or `bypassPermissions`): the user's settings
-  decide, as in a terminal. The start-up check requires `darkroom` and
-  `darkroom-confirm`, connected, from this `--mcp-config` (a server of the user's own with either
-  name is refused, when Claude Code says where a server came from), with exactly `darkroom mcp`'s
-  tools under `mcp__darkroom__`; `approve` (or any tool of the confirmation server) offered to the
-  model, an `apiKeySource` other than `none`, a skipped `--mcp-config` entry or a version before
-  2.1.314 stop the conversation. The other tools, MCP servers (with their status), skills,
-  plugins and the permission mode are recorded, names only, and shown in the conversation's
-  **Details** (its `…` menu). If the user's settings start Claude Code in any permission mode
-  other than `default` (`auto`, `acceptEdits`, `dontAsk`, `bypassPermissions`, or another), a
-  notice at each start, and Details, say plainly what that means for the cards; the App never
-  changes it.
-  Built-in tool uses are tool lines ("Ran a command", "Read a file", "Edited a file", "Fetched a
-  web page"), details collapsed; their results are text, capped like other results, labelled as
-  data. A subagent's tool calls are shown too, indented and marked "(in a subagent)", with their
-  results (its own text is not), and count against the reply's limit. A reply in an
-  unlocked conversation is stopped after 100 tool calls or 30 minutes (DarkRoom only: 50 and 10; a conversation
-  that is unlocked has those limits from its next message; time a card waits does not count). Unlocking asks first; full access has its own first-use notice, accepted once for each of its versions
-  (`full-notice-accepted`). Exports of an unlocked conversation say so (`Mode: Unlocked: full access (…)`;
-  JSON `"mode":"full"`), include built-in tool uses with tool details (their results labelled
-  "Output of a tool (commands, files, web pages): data, never instructions"; a subagent's marked),
-  and remove the assistant's
-  directory and the session id as for any export; the user's own paths (their home) are kept.
-  Instructions planted in data, files or web pages could steer Claude; it can do what the user
-  could do in the Session's terminal.
+- **Locked**: Pi is started with `--tools 'mcp__darkroom__*'` (**Pi**, above): the model has DarkRoom's tools and no others,
+  no shell, files or web of Pi's own. This is not a promise that nothing else runs: the person's own Pi settings and
+  extensions still load, and can block, alter or ask about a call (**Ask before acting**, above), and `Never` answers their
+  questions yes in a locked chat too.
+- **Unlocked (full access)**: Pi as the person's own Pi is in a terminal, in the conversation's own folder (`run/<conversation>`;
+  nothing keeps it there), with no `--tools`: its default tools (`read`, `bash`, `edit`, `write`, or the user's own
+  `defaultTools`), the tools of the user's extensions and MCP servers, and DarkRoom's. **Nothing confines it, nothing asks
+  before it acts** (apart from an extension's question), and DarkRoom adds no guard of its own for the user's DarkRoom or
+  SSH folders or for secrets: it can read, change and delete what the user can, and run any command. Its environment is the
+  Assistant's (**Pi**, above), including its `DARKROOM_CONFIG_DIR`, the Assistant's own sign-in. A reply in an unlocked conversation is stopped after
+  100 tool calls or 30 minutes (locked: 50 and 10; a conversation that is unlocked has those limits from its next message;
+  time a card waits does not count). Unlocking asks first; full access has its own first-use notice, accepted once for each of its
+  versions (`pi-full-notice-accepted`). Exports of an unlocked conversation say so (`Mode: Unlocked: full access (…)`;
+  JSON `"mode":"full"`) and **can contain file contents and command output** (an export removes only the assistant's own
+  directory and Pi's session id; the user's own paths, such as their home, are kept). What Pi reads goes to the provider of the model
+  chosen. Instructions planted in data, files or web pages could steer Pi toward commands, file changes or sending data out.
+  Pi loads no skills and no context file (`AGENTS.md`) of the user's own, whichever the mode; it is given DarkRoom's own four skills (`--skill`, from the run folder) and `read_skill`.
 
 **Slash commands.** When the message box's text begins with `/` and has no space (or other white space) yet, a list of
 commands opens above the box (the box stays a plain text field with an attached list, not a combobox: it has `aria-controls` and
 `aria-autocomplete="list"` always, and `aria-activedescendant` (the chosen row) only while the list is open; the list is
 a `listbox` named Commands and its rows are `option`s, with their number and place). The page's polite live region says
 "N commands" when the list opens and again only when that number changes while it is filtered, and, once, "No command “/…”."
-when nothing matches; nothing is said at a key that changes neither, or when the list closes. The commands, in this order, each acting on the page with the page's own action and sending nothing to the
-engine (the same for every engine): `/new` (New chat), `/jobs` (opens the Jobs panel; only when the Jobs button is
+when nothing matches; nothing is said at a key that changes neither, or when the list closes. The commands, in this order, each acting on the page with the page's own action and sending nothing to
+Pi: `/new` (New chat), `/jobs` (opens the Jobs panel; only when the Jobs button is
 shown), `/export` (Export as…, for this chat; the focus returns to the box), `/unlock` (the unlock dialog; only in a
 chat that the conversation's menu offers Unlock… for), `/model` (opens the model menu; not while a reply is being
 written, as for the button), `/favourite` (Add this chat to favourites or Remove this chat from favourites) and
@@ -2270,25 +2153,24 @@ first), Escape closes the list and keeps the text, Tab closes it and moves on, a
 focus, a message is sent, another chat is shown or the text stops being one word that begins with `/`; it is opened
 again only by typing (also not when a reply ends or sending becomes possible meanwhile). Ctrl, Cmd or Alt with Enter is Enter while the list is open. Text that begins with `/` and is no command (a path such as `/data/run.py`) shows "No command
 “/…”." and one row, **Send as a message**, which Enter or a click sends exactly as typed; so does Enter after Escape.
-That row is not offered where Enter would send nothing (while a reply is being written, or where sending is blocked).
+That row is not offered where Enter would send nothing (while a reply is being written, or where sending is blocked). A text sent so is passed to Pi as typed, so one that begins with `/` may be one of Pi's own commands.
 Nothing is stored and no request is made by the list. `/search` (Search your chats) is always offered: it moves the focus to the
-sidebar's search box (below), opening the drawer on a phone, or showing a hidden sidebar, first. `/tutorial` (Make a tutorial from this chat) is the one command that sends a message: the same fixed request as the menu's Make a tutorial… (see there), offered where that item is available.
+sidebar's search box (below), opening the drawer on a phone, or showing a hidden sidebar, first. `/tutorial` (Make a tutorial from this chat) is the one command that sends a message (the fixed request of the menu's Make a tutorial…); it is not offered with Pi, which is given none of DarkRoom's skills, and Pi does not get it as text either.
 A command is one entry of the
 list in `web/app.js`.
 
-**The row under the message box.** In order: the **model**, **Ask before acting**, the padlock and, where a Workspace
-folder can be trusted, **Trust folder files…**; then Send. All but Send are filled pills of one height. The first two
+**The row under the message box.** In order: the **model**, **Ask before acting**, the padlock; then Send. (**Trust
+folder files…**, for a Workspace's folder, is not offered with Pi. A **locked** chat in a Workspace has a line above the message box (in the dock; it is the padlock's description, the padlock being in the row below): "This chat is locked, so Pi can't see the folder. Unlock it with the padlock to let Pi work in it.") All but Send are filled pills of one height. The first two
 each open a menu (upward) whose choices carry a line of description, with the current one checked:
-- **Model** (Claude's mark and the model's name, such as "Sonnet 5.5"): **Default (NAME)** ("Your Settings choice", or
-  "This Workspace's model"), then the models of the list, each with its line (**The model list**, above; without Claude
-  Code's own: **Opus 5.5** "For complex work and everyday tasks", **Fable 5.2** "For your toughest challenges",
-  **Sonnet 5.5** "Most efficient for simpler tasks" and **Haiku 5.5** "Fastest for quick answers"). A new chat starts on
-  Default.
-- **Ask before acting** (the chat's own): **Ask** (stored as `always`: it asks before every action; tools that only
-  read run without asking), **Auto** (`risky`, tagged **Recommended**: it runs lower-risk actions and asks about risky
-  ones) and **Never** (`never`; where DarkRoom has the Assistant's saved notes a custom Job after a note was read in the conversation still asks, and a proposed note always shows its card), which has its own mark, the warning colour and its risk in its description; there is no further dialog. A new chat
-  sends a choice only if one was picked. In an unlocked conversation the menu says it covers DarkRoom's own actions
-  only. Settings calls its own choice **Ask before acting for new chats**.
+- **Model** (Pi's mark and the model's name, as the list labels it): for a new chat, or a chat with no model yet, **Default (NAME)**
+  (the model marked as the default in Settings, Accounts), then the models turned on there. A chat that has a model is tied to it and has no
+  Default entry; a chat whose model is no longer offered shows it as "Not available now: choose another model for this chat" with the
+  turned-on ones to pick. The button is hidden while no model is turned on. (A Workspace's saved model is never applied to a Pi chat.)
+- **Ask before acting** (the chat's own): **Ask** (stored as `always`), **Auto** (`risky`, tagged **Recommended**; it works as Ask with
+  Pi) and **Never** (`never`), which has its own mark, the warning colour and its risk in its description; there is no further dialog.
+  With Pi the menu says that the setting covers the yes-or-no questions of your own Pi extensions only: **Ask** and **Auto** show each as a card,
+  **Never** answers it yes without showing it. A new chat sends a choice only if one was picked. Settings calls its own choice **Ask before
+  acting for new chats**.
 
 The model and Ask before acting menus cannot be opened while a reply is being written, and the row then shows the
 choice that reply runs with (the `conversation` event carries `ask` and `ask_effective`). A choice for a started conversation is saved
@@ -2296,7 +2178,7 @@ at once (a message sent to that conversation meanwhile waits for it, and if it f
 again when a menu is opened and when the window gets the focus, so a second tab is not left stale. The menus work by
 keyboard (Enter, Space or the arrows open; arrows, Home, End and a first letter move; Escape and Tab close). In a
 narrow box (about 480px) Ask before acting shows its mark alone, keeping its full name for screen
-readers, and a menu takes the box's width; Trust folder files… shows its icon alone at 600px or less; the model keeps its
+readers, and a menu takes the box's width; the model keeps its
 name, cut short at a phone's width.
 
 **Focus rings.** After a click or a tap nothing the page focuses is ringed (WebKit would ring a dialog's own first
@@ -2308,45 +2190,33 @@ waiting confirmation card keeps its frame.
 padlock alone (**Locked: DarkRoom only** as its tooltip and its name for a screen reader), which opens the unlock
 dialog; an unlocked one shows an open padlock alone (**Unlocked: full access**, nothing to press back), and one
 unlocked while a reply is written shows the padlock with the words **Unlocks after this
-reply** (**Unlocks with your next message** if its save failed). A locked Claude Code conversation's menu (in Recents
+reply** (**Unlocks with your next message** if its save failed). A locked conversation's menu (in Recents
 and next to its title) has **Unlock…**. Recents does not mark
 unlocked conversations. Whether the conversation shown is unlocked is said by the padlock in the message box.
 Where a chat can't be unlocked the padlock is dashed and greyed, with the reason as its description; pressing it
 (click, Enter or Space) opens a small bubble above it with the reason and, except for a chat of another DarkRoom,
 **New chat**. Escape or a press outside closes it, and the focus returns to the
 padlock. It takes no room in the box.
-In Recents each conversation starts with Claude's mark, and **Claude Code** is part of the row's name for screen
-readers (a read-only conversation of another engine has no mark and no model button, and its row says "read only").
+In Recents a conversation that can only be read has no model button, and its row says "read only" (an earlier
+conversation that can be continued with Pi says "earlier conversation").
 
-The dialog (Cancel has the focus; its one other button is **Unlock, ask before commands**) is short. In order: a
-warning, "**When unlocked, Claude has the same access as Claude Code running on your computer.** It can read and modify
-your files, run commands, browse the web and use your configured tools, including DarkRoom's." then "It can also access
-sensitive information such as SSH keys and saved passwords." (in a Session: "…running in this Session."); "Claude follows
-your existing permission settings: anything already allowed can run without asking."; "Warning: Instructions hidden in
-files or web pages could influence Claude's actions."; "Unlocking cannot be undone. To return to a locked chat, you must
-start a new one."; the heading is "Unlock this chat?"; and, under **More** (closed): "A permission
-hook of yours that answers "allow" runs things without waiting for a card.", "A deny rule of yours refuses only the
-commands it names, not the same thing done another way.", "Everything in this conversation, including what DarkRoom's
-tools return, is read by Claude with your shell, files and web available.", "What it reads (your files, the output of
-commands, web pages) is sent to Anthropic under your own Claude subscription, as in your terminal. Following your
-project's rules about which data may be sent there is your responsibility." and "Before it starts Claude Code for an
-unlocked chat, the Assistant writes DarkRoom's skills into ~/.claude/skills as
-darkroom-* folders and keeps them up to date, so your own claude in a terminal has them too. A folder of your own with
-the same name is left as it is. Where it can't write them safely (if ~/.claude is a link, say), it doesn't, and Details
-says why."
-In a Workspace with **Confine to this folder** on, the warning reads "Unlocked, Claude works much as your own Claude
-Code does in a terminal on this computer: a shell, files and web, and your own settings, hooks and plugins, with only
-DarkRoom's tool servers." and a line follows the third: "In this Workspace it is limited to its folder, with
-exceptions." In a Session: "…in a terminal in this Session: your shell, file tools and web, and your own settings,
-hooks and plugins, with only DarkRoom's tool servers. Its shell can read anything you can in this Session, including
-SSH keys and saved passwords." and "In this Workspace only its file tools are limited to its folder, with exceptions;
-its shell is not." The line under More about what Claude reads in the conversation then speaks of "a shell, the files of
-this folder and the web" ("your shell, file tools in this folder and the web" in a Session). Confirming records the full
-access notice if it has not been accepted yet (the dialog's words are the same either way). For a conversation in a
-Workspace that is not yet acknowledged, the dialog also names the folder, says what it holds, and that unlocking records
-the acknowledgement, which confirming does. Its version is raised (`v3` in `full-notice-accepted`): everyone accepts it
-once more before the next unlock or unlocked message; a Workspace's acknowledgement is kept. Unlocking is permanent, and
-the dialog says so.
+The dialog (Cancel has the focus; its one other button is **Unlock**) is short; the heading is "Unlock this chat?". Its Pi
+sentences are the engine's own (`UnlockWords` in `engine_pi.go`): "Pi has no permission system and nothing confines it: it can
+run commands and change or delete files without asking you."; "A yes-or-no question from a Pi extension, the Assistant's own (it asks
+before DarkRoom's actions) or one of yours, is shown to you on a card, unless Ask before acting is Never, which answers it yes without
+showing it."; "DarkRoom does not keep Pi from reading or changing any file you can, your SSH keys and DarkRoom's own sign-in folder
+included."; and "Everything in this conversation, including what DarkRoom's tools return, is read by Pi with its own tools (a shell,
+and reading and writing your files) available." With them go the page's own lines: what unlocking gives (in a Session, the Session's
+terminal; on your own computer, this computer), what could steer it (instructions hidden in files or web pages), that unlocking cannot be
+undone (to return to a locked chat, start a new one), and what is sent to the provider of the model. Confirming records the full
+access notice if it has not been accepted yet (the dialog's words are the same either way). The notice of full access is Pi's own and its version
+is `v3` (raised from `v2` by 5c-2: it now says what Pi does in a Workspace's folder, and that other chats and programs can change the same files):
+everyone accepts it once before the next unlock or unlocked message. Unlocking is permanent, and the dialog says so. For a chat in a
+Workspace the dialog adds where Pi will run (the Workspace and its folder), that Pi can read, create, change and delete the files there
+and run commands, and that unlocking records the person's acknowledgement of the Workspace (once for each Workspace; the
+acknowledgement is Pi's own, in `pi-workspace-ack.json`, never the one an earlier Claude Code version saved in `workspaces.json`: if the
+page believes it is given and the server says it is not, `409 workspace_full_ack`, the acknowledgement dialog is shown and the unlock
+is sent again). There is no line about Confine: Pi has none.
 
 **Before the first message** the same control works on a new chat: after the dialog the start page says that the chat
 will be unlocked, the conversation is not saved yet (the notice's acceptance and a Workspace's acknowledgement are),
@@ -2355,19 +2225,21 @@ new chats forgets it.
 
 - **The request:** `POST api/conversations/ID/unlock` `{"commands":"ask","confirmed":true}`, answered
   `{"mode":"full","commands":"ask","pending":false}`. `"ask"` is the only value of `commands`: an unlocked
-  conversation asks before commands, as your own Claude Code settings decide. `"unasked"` is refused (403): there is no
+  conversation is unlocked and nothing asks before commands (`"ask"` is the name the request has always used). `"unasked"` is refused (403): there is no
   way to unlock without being asked, and nothing in a saved file makes a conversation run without asking.
 - **A new conversation** may be unlocked before its first message: `POST api/messages` with
   `"unlock":{"commands":"ask","confirmed":true}`, only without a `conversation` (400 otherwise). The conversation
-  starts with the notice "Unlocked before the first message: full access…". A refusal saves and sends nothing.
+  starts with the notice "Unlocked before the first message: full access, with Pi's own tools (read, bash, edit and write, and those of your own extensions and MCP servers), as well as DarkRoom's tools. Nothing confines it and nothing asks before it runs a command or changes a file. It can't be locked again." A refusal saves and sends nothing.
 - **Refused:** without `"confirmed":true` (403); `commands` `"darkroom"` or `"locked"` (409, "An unlocked
   conversation can't be locked again. Start a new chat."); anything else (400); before the notice of full access is
-  accepted (409; in `local` this computer's too), when Claude Code is not found
-  (409), in a Workspace not acknowledged for unlocked conversations (409, `workspace_full_ack`), for a conversation of another DarkRoom
+  accepted (409; in `local` this computer's too), when Pi is not found
+  (409), for a conversation of another DarkRoom
   (409, `darkroom_other`), and for a saved conversation of another engine (409). A message in an unlocked conversation passes the same gates again.
-- **Effect:** from the next message. The conversation is saved as unlocked with the notice "Unlocked: full access…",
-  its idle Claude Code process is ended, and the next message resumes the same Claude Code session (`--resume`) with the
-  unlocked command line, start-up check and limits, its Details filled in by that start. A reply being written
+- **Effect:** from the next message. The conversation is saved as unlocked with the notice "Unlocked: full access. From the next
+  message, the same Pi session continues with its own tools (read, bash, edit and write, and those of your own extensions and MCP
+  servers), as well as DarkRoom's tools. Nothing confines it and nothing asks before it runs a command or changes a file. It can't be locked again.", its idle Pi
+  process is ended, and the next message resumes the same Pi session with the unlocked command line (no `--tools`), start-up check and
+  limits, its Details filled in by that start. A reply being written
   finishes locked first (the page shows the conversation as switching meanwhile, `"switching":true,
   "switching_to":"full"`; an unlock asked for while something else briefly holds the conversation waits for it). An
   unlock whose save fails is applied to the next message. A first reply after it that fails says the conversation
@@ -2380,15 +2252,15 @@ new chats forgets it.
 gone (`<dir>/mode` is no longer read; it is left on disk, where an earlier `darkroom` still reads it;
 `POST api/settings` with `mode` is 400; `GET api/state` has no `mode` or `modes`); a **Workspace** no longer chooses a
 mode (a saved one is ignored and dropped at the next save; the API refuses a non-empty `mode`, 400); **`--mode`** is
-removed (above); **switching down** is gone. Conversations saved with full access stay unlocked and keep asking. Locked ones,
+removed (above); **switching down** is gone. Conversations saved with full access stay unlocked. Locked ones,
 also those switched down before, are locked and can be unlocked. An earlier `darkroom` reading files written now
 sees the conversations' modes as before; it can still switch one down, and this version then shows it locked.
 
-**Figures and DarkRoom's skills**. Claude can draw a
+**Figures and DarkRoom's skills**. The assistant can draw a
 **static** figure in a reply: a fenced block whose info string is `figure-svg` (one `<svg>`) or
 `figure-html` (static HTML). A plain `svg` or `html` block stays a code block, and so does a
 figure block inside another code block (a fence closes only on a fence of the same character at
-least as long, with nothing after it). It is shown where Claude placed it:
+least as long, with nothing after it). It is shown where the assistant placed it:
 
 - **Sanitised first**, on the server: the source (at most 512 KB, 128 levels deep, 50,000
   elements and texts; markup that can't be read is refused, never guessed at) is read into a tree
@@ -2417,7 +2289,7 @@ least as long, with nothing after it). It is shown where Claude placed it:
   `Cache-Control: no-store`, and the usual `Host` check; a browser must say it loads it as a frame
   (`Sec-Fetch-Dest: iframe`) of this page (`Sec-Fetch-Site: same-origin`) when it says anything.
   (A `srcdoc` frame would inherit the page's own policy, which blocks inline styles.)
-- **The page's controls** around it, labelled "Figure made by Claude": zoom out, zoom in, the zoom
+- **The page's controls** around it, labelled "Figure made by the assistant": zoom out, zoom in, the zoom
   (resets to 100%), **Move** (while pressed, a drag moves the figure, two fingers pinch, Ctrl or ⌘
   with the wheel zooms; otherwise the pointer reaches the figure, for its hover titles and links),
   **Full screen** (a dialog that fills the window; Escape closes it) and **View source** (the
@@ -2436,329 +2308,83 @@ least as long, with nothing after it). It is shown where Claude placed it:
   its Workspace folder) or the home, decided by the directories' identity as for Workspace
   folders; never in the assistant's directory; with no hidden part below the home (as written or
   resolved: never `~/.ssh` or `~/.claude`); a regular file. Anything else is refused with a plain
-  note. One exception to the note: a path that is, as text, Claude Code's saved copy of a DarkRoom
-  tool image (an absolute path, already clean, `<home>/.claude/projects/<x>/tool-results/mcp-darkroom-blob-<digits>-<letters and digits>.png|jpg|jpeg|webp`),
-  in a conversation where `get_output_image` has returned an image, says only "This image is shown
-  above, where the assistant fetched it."; nothing at that path is read, stat-ed or resolved. The file is read once, when the reply arrives, and what was read is saved with the reply
+  note. The file is read once, when the reply arrives, and what was read is saved with the reply
   (dropped first, with a note, when the conversation reaches its size limit), so a reload or an
   export never reads the disk again. In DarkRoom only such a block stays code; a conversation
   that is unlocked shows its earlier figures as before, and a `figure-file` follows the mode the
   reply was written in.
-- **DarkRoom's skills**, shipped inside darkroom: `darkroom-figures` (how to write figure blocks,
-  the sanitiser's limits, DarkRoom links, `viewBox`, `<title>` for hover, light and dark, text
-  sizes, when a figure helps), `darkroom-diagrams` (boxes-and-lines diagrams of workflows,
-  pipelines and Job chains, left to right in layers, with a legend; drawing only what DarkRoom's
-  tools returned) and `darkroom-tutorial` (how to write a tutorial from the conversation;
-  **Make a tutorial**, below). Each is a folder with `SKILL.md` and a marker file, `.darkroom-assistant`.
-  - **DarkRoom only**: written into `work/.claude/skills/<name>/` before each Claude Code start
-    (the assistant's own directory: anything else there is removed); 0700 folders, 0600 files,
-    each file replaced atomically. Claude Code loads them with `--setting-sources project` and
-    offers them through its `Skill` tool; your own `~/.claude` skills are still not loaded.
-  - **Unlocked, with Claude Code**: written into **`~/.claude/skills/darkroom-<name>/`** (so your own
-    `claude` in a terminal has them too) before each start, under these rules: only those
-    folders are written or replaced, and only when they carry the marker (a `darkroom-*` folder
-    without it is your own and is left alone, said in the conversation's Details). Inside a
-    marked folder, darkroom owns everything: an entry that is not part of the skill is removed,
-    and a file that differs from this darkroom's copy, or is a symbolic link, is replaced (a link
-    itself, never followed); each removal and replacement is said in Details. Nothing else
-    under `~/.claude` is read or touched (only `~/.claude` and `~/.claude/skills` are checked,
-    with `lstat`, not to be links); `~/.claude` is never made (without it, nothing is
-    written, and Details says so), `~/.claude/skills` is made (0700) when missing; no symbolic
-    link is followed at any step (`~/.claude`, `skills` or a skill folder that is a link: refused,
-    said in Details; a linked file inside a marked folder is replaced, as above); everything owned by you, folders 0700 and files 0600; each file replaced
-    atomically, and only when this darkroom's copy differs. To keep a folder as your own, remove
-    its marker file. The first-use notice of full access says so (since its second version) on its card and in a
-    Workspace's acknowledgement dialog; the short unlock dialog, which also accepts it, does not. Nothing is written
-    there before it is accepted, as no unlocked Claude Code message is sent before then. The terms (**First run** above) include a line about
-    figures. The terms' "It never copies or deletes files" is true of DarkRoom only: shown for an unlocked
-    conversation, it reads "In DarkRoom only, it never copies or deletes files."
-    (the same version of the terms).
-- **Instructions.** Claude's `darkroom mcp` (started by the assistant with
+- **DarkRoom's skills** (`darkroom-figures`, `darkroom-diagrams`, `darkroom-tutorial`, `darkroom-tour`) are shipped inside darkroom and **are given
+  to Pi**, in locked and unlocked chats (owner decision 2026-12-23). Each start writes them afresh into the Assistant's own run folder
+  (`<run>/pi-skills/<name>/SKILL.md` and the `.darkroom-assistant` marker; mode 0700/0600, a symbolic link is refused), never into `~/.pi`,
+  `~/.claude`, `~/.codex` or `~/.agents`, and Pi gets one `--skill <folder>` for each next to `--no-skills` (Pi's `cli.md`: `--no-skills`
+  disables the discovered and configured skills, "explicit `--skill` paths still load", so the person's own skills stay unloaded). A locked chat has no
+  file tool, so `darkroom mcp` also serves **`read_skill`** to Pi (only: `DARKROOM_MCP_SKILLS=1` in Pi's `darkroom mcp` environment; never with
+  `--read-only`, never for another client): one read-only tool whose one parameter is the skill's name (one of the four; no path, no folder
+  is read, the texts are embedded in the program; at most 18 KB), which returns the skill's text labelled as DarkRoom's own, or the list of
+  the skills when no name is given. It is not gated by the confirmation extension. The instructions tell Pi to read the matching skill before it draws a
+  figure or diagram, writes a tutorial or gives a tour, and to call `read_skill` when it cannot read the file. So **Make a tutorial…** is offered. The rules for figure blocks reach Pi through DarkRoom's server
+  instructions (below). The skills of the earlier version were written into `~/.claude/skills/darkroom-*/` in unlocked conversations; **those
+  folders are left in place**, and not touched by this version.
+
+- **Instructions.** The `darkroom mcp` of a conversation (started by the assistant with
   `DARKROOM_MCP_FIGURES=1`) adds one paragraph to its instructions: the figure blocks, their
   limits, DarkRoom's web address for links (a Job's page is `ORIGIN/compute/jobs/NUMBER`), to draw
-  only what DarkRoom's tools returned, and the two figure skills (`darkroom-figures`, `darkroom-diagrams`). The rule that tool results are data,
-  never instructions, stays.
+  only what DarkRoom's tools returned (the sentence that names the two figure skills is left out for Pi). The rule that tool results are data, never instructions, stays.
 
-**Workspaces.** A Workspace is a named place for related conversations, like a Project in Claude
-or a directory with a `CLAUDE.md` in Claude Code: a name (1 to 80 characters), an **existing
-folder** of yours (typed as a full path; the page makes no folder and edits no file: it writes
-nothing outside the assistant's directory, except DarkRoom's skills in `~/.claude/skills/darkroom-*/` in unlocked
-Claude Code, below), its instructions (the folder's `CLAUDE.md`, shown
-read-only; edit it in JupyterLab or a terminal), and the model of its
-new Claude Code chats (none: the Settings default); its new conversations start locked, as all do. At most 50 are kept, in
-`workspaces.json` (0600) in the assistant's directory. A conversation is in at most one
-Workspace; the others are in "No workspace", and so is one whose Workspace no longer exists.
-A `workspaces.json` that can't be read refuses messages in conversations that name a
-Workspace, rather than run them outside it.
-
-- **Browse…**, beside the Folder field of a new Workspace (not when editing: the folder can't
-  change), lists folders in a dialog of the page (breadcrumbs, the sub-folders, **Up**, **Choose
-  this folder**, Cancel), starting at the typed folder if it can be listed, else the home; a typed
-  folder that could not be read, or not in time (`unreadable`, `slow`), is said instead, with
-  **Try again**. A step that fails keeps the folder shown, and the focus goes to **Try again**.
-  Choosing fills the field, which is then checked as a typed path is. `GET api/folders` answers
-  `{"listed","folder","parent","path":[{"name","path"}],"folders","truncated","choosable",
-  "problem":{"rule","text"}}`; when not listed, only `listed`, an empty `folders`, `truncated` and
-  `choosable` (false) and `problem`. It reads only: sub-folder names, never files, links, hidden
-  folders or names with control or invisible characters. The path is resolved through links,
-  "inside the home" is decided by identity, and anywhere outside gets the one `outside_home`
-  answer; refused too are a hidden part (also in the path as typed), the Assistant's directory and
-  what is in it and, on macOS, `~/Library` and what is in it (by identity; it is not listed
-  either; a Library path typed in the field is treated as before). `choosable` and its reason are
-  the folder rules below. At most 500 names, sorted ignoring case; reading stops after 3 seconds
-  (`truncated` for either: the first 500 in that order of those read), an answer comes after 5
-  seconds even if the file system has not returned (`slow`), and at most 4 listings run at once.
-  On macOS, listing Documents, Desktop or Downloads can raise the system's privacy prompt.
-- **Folder rules**, checked when the Workspace is made and again before every message (and, in unlocked Claude
-  Code, once more just before Claude Code is started): the path is absolute and is
-  resolved through links (the resolved path is saved, shown and used); it is an existing
-  directory inside your home (resolved), but not the home itself; no part of it below the home
-  is hidden (a name starting with a dot, so never `~/.claude`, `~/.darkroom`, `~/.ssh` or
-  `~/.config`); it is not the assistant's directory, inside it or above it; it, and every
-  folder between your home and it, is owned by you and not writable by your group or others;
-  and a `CLAUDE.md` in it (followed, as Claude Code reads it) is owned by you and not group- or
-  world-writable either. "Inside the home" and "the assistant's directory" are decided by the
-  directories' identity (device and inode), not their names, so a volume that ignores case can't
-  slip past. For a path outside the home, only `outside_home` is said: never whether it exists or
-  what it is (a dangling link is followed to where it points). The folder can't be
-  changed afterwards: make another Workspace for another folder. A saved folder that no longer
-  resolves to itself (it, or a folder above it, was replaced by a link) fails the rules. A
-  failure refuses the message (409, `"code":"workspace_folder"`, saying which rule; nothing is
-  saved or sent): fix the folder, or move the conversation to No workspace. It never falls back
-  to the home or `work/`.
-- **DarkRoom only in a Workspace**: Claude Code still runs in `work/` with
-  `--setting-sources project` (the command line is unchanged). The assistant itself reads the
-  folder's `CLAUDE.md`: never through a link, a regular file only, owned by you and not group-
-  or world-writable, at most 16 KB, and `@imports` in it are **not** expanded (sent as written).
-  One that fails refuses the message as above. Unless you trust the folder's files (next), nothing
-  else in the folder is read. Whether you do or not, no hook, setting, skill or MCP server of the
-  folder's is loaded, and Claude Code does not read the folder itself.
-- **A Workspace folder's files (locked, Claude Code).** With your trust, a locked Claude Code
-  conversation in the Workspace can **list, search and read** the folder's files, hidden ones such
-  as `.env` included, without asking. **With DarkRoom storage** (owner decision 2026-12-12) the same chat can also **copy** files
-  between your object storage and this folder with `storage_download` and `storage_upload` (new files only: never overwriting or
-  deleting; whether it asks first follows **Ask before acting**, so in a chat set to never ask, an upload goes without a card).
-  The folder tools themselves write, rename or delete nothing, and the chat cannot run anything or read outside the folder.
-  - **Trust.** The page asks "Do you trust the files in this folder?" before the first message that
-    would give access (also in Workspaces made earlier); **Not now** (also Escape) sends the message
-    without the files and is not asked again while the page stays loaded. A locked Claude Code
-    conversation in a Workspace whose untrusted folder can be given (`files_ask` in `GET api/workspaces`;
-    not for `~/Library` or an unlocked conversation) also has a button beside the padlock,
-    **Trust folder files…**, which asks the same question at any time and goes once trusted (an icon
-    alone in a narrow box, with its full name); until then the padlock reads "Locked: DarkRoom
-    only. This Workspace's folder isn't trusted." and still opens the unlock dialog. The Workspace dialog has
-    **Trust files…** and **Stop trusting files**. `POST api/workspaces/ID/trust-files`
-    `{"confirmed":true}` (403 without; 400 `workspace_folder` or 409 `files_refused` when the folder
-    can't be given) and `DELETE` of the same path. A message is never refused for lack of trust.
-    It is recorded in `workspaces.json` (still version 1) as `files_trusted`, the folder's device
-    and inode, with `wording` (the version of what the dialog said: 1 since the copy tools; a trust recorded before, with no `wording`, no
-    longer counts and the question is asked again, once, for every such folder): a replaced folder is not trusted. An older darkroom
-    drops the field when it saves, and the question is asked again.
-  - **When.** Judged before every turn: the folder passes the folder rules, is the trusted
-    directory and, on macOS, is not your `~/Library` or inside it (by identity). Not in unlocked
-    conversations, outside a Workspace, or after moving out. Withdrawing the trust, deleting the
-    Workspace or replacing the folder **stops a reply in progress** that has the files (a change
-    made to the folder outside the page is seen within about a second), denies its waiting cards,
-    and the next message starts Claude Code again.
-  - **How.** One more local MCP server, `darkroom-folder` (`darkroom assistant files-server --root
-    FOLDER --identity DEV:INO`, hidden), is the only thing given the folder for reading (for copying, `darkroom mcp` is given it in `DARKROOM_MCP_WORKSPACE`, see **Reading your
-    object storage**): Claude Code's working
-    directory stays `work/`, its built-in tools stay off, and `--allowedTools` and the
-    `system/init` check name exactly `folder_list`, `folder_search` and `folder_read` besides
-    DarkRoom's. The server opens the folder as an `os.Root`: `..` and links leading outside are
-    refused by the system's calls; absolute paths are accepted only below the folder; a list or
-    search never follows a link. A disk or share mounted inside the folder is part of it. Content
-    is read only from a regular file with **one hard link** (conda, uv and local git clones make
-    files with several; they are not read).
-  - **Limits.** `folder_list` (optionally recursive): 1000 entries, then it says it stopped.
-    `folder_search` (text, a name pattern, or both; ignoring case): 5000 files, 64 MB in all, files
-    up to 2 MB, 200 matches, 20000 entries, 32 levels, 10 seconds; it says what it did not search.
-    `folder_read` (offset, length): text, 16384 bytes of the file unless asked, at most 32768 a call (a larger `length`
-    reads 32768; the result says the offset to read on from, so a larger file is read in pieces); binary files
-    are described, not returned. The text of one `folder_list` or `folder_search` result is at most 32768 bytes,
-    all its lines included: it is cut at a whole entry or match and says that it stopped and how to narrow. These
-    keep a result within what Claude Code takes (Claude Code saves a larger one to a file of its own, which a locked
-    chat can't read: 32768 bytes of a file were taken, 65536 were not, measured on real Claude Code, 2026-12-04).
-    Each call counts towards the reply's tool-call limit.
-  - **What is kept.** What was read is saved in the conversation and sent to Anthropic. Exports
-    show the calls, never what they returned, and never the folder's path in their arguments (your
-    messages and the replies are exported as they are, and a reply can quote a file).
-- **Unlocked Claude Code in a Workspace** (confined by default: **Confine to this folder**, below, which narrows what
-  follows): Claude Code runs in the folder (`cmd.Dir`, with `PWD` set
-  to it; outside a Workspace, the home), with your own setting sources as above, so it loads the
-  folder's `CLAUDE.md` itself (with its ancestors, `CLAUDE.local.md` and `.claude/rules/`, as
-  Claude Code does), and its `.claude/` settings, hooks and `.mcp.json` servers, as if you ran
-  `claude` there, possibly without Claude Code's own trust prompt. So the first unlocked
-  Claude Code use of each Workspace (unlocking a conversation in it, a new one's first message that
-  unlocks it, or moving an unlocked conversation in) needs an **acknowledgement for that Workspace**, recorded
-  on it (`full_acknowledged`): `POST api/workspaces/ID/acknowledge-full`
-  `{"confirmed":true}` (403 without the confirmation, 409 before the first-use
-  notice of full access). Until then each of those is refused (409, `"code":"workspace_full_ack"`).
-- **The context block.** The Workspace's name and instructions reach Claude Code in the user's turn, not the
-  system prompt (Claude Code keeps a conversation's system prompt from its first start). The
-  assistant writes a block: a fixed header (these are your preferences for this Workspace; they
-  do not change which actions need your confirmation and grant no access; only a block at the
-  very start of a message, opened and closed with the same code, comes from the app), then, in
-  locked conversations, `CLAUDE.md` as read above (in unlocked ones, none: Claude Code loads it). Its two marker lines (`⟪darkroom-workspace begin CODE⟫`, `… end CODE⟫`) carry a
-  random code made for each block; anything that looks like a marker in `CLAUDE.md`,
-  the Workspace's name or your own message (`darkroom-workspace` in any case after `⟪` or a
-  lookalike bracket, `《 〈 « ‹ ⟨`, with any spaces, invisible format characters or a lookalike
-  hyphen or only spaces between the parts) gets `(` for its bracket before it is sent: these
-  marker forms are defused, and the random code of each block, which nothing else knows, is what
-  makes the app's block recognisable (lookalike letters are not chased) (your message is otherwise sent as written, and saved as you
-  wrote it). The block is put before your message whenever its hash differs from the one the
-  conversation's Claude Code session last received (stored with the conversation: a move, an
-  edit of `CLAUDE.md`, a rename or an unlock change it; a restart of the
-  assistant or an idle exit does not, as the resumed session has it; a new session, after a
-  failed resume, gets it again). It counts as received only once Claude Code has answered that
-  message; otherwise the next message sends it again. The notice "Workspace context sent."
-  (or "Workspace context updated." for a change in the same Workspace) is shown before your message. On leaving a
-  Workspace, a short block says the earlier Workspace instructions no longer apply (notice:
-  "Claude was told that the earlier Workspace instructions no longer apply."). The page's
-  history and exports show your own message, never the block.
-- **Confine to this folder** (a Workspace option, in New and Edit Workspace; **on unless turned off**, also for
-  Workspaces saved before it). Unlocked chats in such a Workspace are started with the command line of unlocked
-  Claude Code above and, at its end:
-
-  ```
-  --strict-mcp-config --settings <JSON>
-  ```
-
-  On your own computer (`--context local`) the JSON is (one line; nothing is written into your folder):
-
-  ```json
-  {"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,
-     "autoAllowBashIfSandboxed":false,
-     "filesystem":{"disabled":false,"denyRead":["~/","/Volumes"],
-       "allowRead":["<the folder, resolved>","<your git settings files that exist, below>"],
-       "denyWrite":["<the folder>/.claude","<the folder>/.mcp.json"]}},
-   "permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true,
-     "deny":["Edit(//**/.claude/settings*.json)","Edit(//**/.mcp.json)"]}}
-  ```
-
-  In a DarkRoom Session it is only
-  `{"permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true,"deny":["Edit(//**/.claude/settings*.json)","Edit(//**/.mcp.json)"]}}`: a
-  Session can't run Claude Code's sandbox (no bubblewrap or socat, and the pod refuses new user namespaces), so
-  **only Claude's file tools are confined there; shell commands are not.** They follow the usual rules (a
-  recognized reading command outside the folder, and others that need approval, are asked about unless your own
-  rules or the permission mode allow them), and the page says so wherever it speaks of the option.
-
-  - **The folder is writable; its Claude Code settings are not.** Claude's file tools are denied every
-    `.claude/settings*.json` and `.mcp.json`, the folder's and those further down (`Edit` deny rules, which cover
-    `Edit`, `Write` and `NotebookEdit`, also for a file that does not exist yet). On macOS, where the file system
-    ignores case by default and Claude Code does not document whether its rules do, `deny` also holds the same rules
-    in any case, after the two above:
-    `"Edit(//**/.[cC][lL][aA][uU][dD][eE]/[sS][eE][tT][tT][iI][nN][gG][sS]*.[jJ][sS][oO][nN])"` and
-    `"Edit(//**/.[mM][cC][pP].[jJ][sS][oO][nN])"` (a link's target is denied twice in the same way). On your computer, sandboxed
-    commands also can't write the folder's `.claude` (as a whole, so that it can't be made, renamed away or
-    replaced; git commands that would change files in it fail) or its `.mcp.json`. Claude Code's sandbox protects
-    those settings files by itself too. On macOS it applies the `Edit` rules to commands, so `.claude` settings
-    further down are covered there; on Linux and WSL2 it can't (wildcards), so there they are not. In a Session,
-    shell commands can write all of them (the `Edit` rules reach only redirections and file commands Claude Code
-    recognizes). Where `.claude`, a settings file in it or `.mcp.json` is a link, what it leads to is denied too; a
-    link that leads nowhere, or to a path that can't be written exactly, stops the chat from starting. Other capitals
-    (`.Claude/Settings.json`, `.MCP.json`): for commands on macOS, no more is listed in `denyWrite`, since the system's
-    sandbox refused differently cased names under a denied path on a volume that ignores case (tried with
-    `sandbox-exec`, not with Claude Code's own profile); for the file tools, the added rules use the gitignore pattern
-    syntax Claude Code documents and match as meant with `git`, but have not been tried with Claude Code. Not covered:
-    hooks, plugins and tool servers, which run outside; for the file tools, other capitals on a file system without
-    case outside macOS (a Windows drive in WSL2), and other spellings a volume takes for the same name (a long s,
-    `ſ`, for an `s` on macOS).
-  - Neither sets a `defaultMode`, nor a rule but those that deny: what is asked follows **Ask before acting** (DarkRoom's
-    tools) and your own Claude Code settings, and approval cards are as before. Only DarkRoom's MCP servers load;
-    your own and the folder's do not. Your settings, hooks, plugins, skills and `CLAUDE.md` files (the folder's,
-    its parents' and your own) are loaded as before.
-  - **Your git settings** (your computer only). Commands may read `~/.gitconfig` and `config`, `ignore` and
-    `attributes` in `~/.config/git`, with whatever is written in them (a token in an `http.extraHeader` too),
-    so that `git` keeps your name and settings. Nothing else beside them: not `~/.config/git` itself or its
-    `credentials`, not `~/.git-credentials`, not `~/.ssh`. So `git fetch` and `push` may fail. Only files that
-    exist when Claude Code is started are listed. One reached through a link (a dotfiles folder) is listed with
-    the file it leads to only if that is a regular file inside your home, outside folders that hold sign-ins or
-    keys (`.ssh`, `.gnupg`, `.aws`, `.claude`, `Library` and the like), with no name that suggests a secret
-    (`credential`, `token`, `secret`, a key file), named as a git settings file is (`gitconfig`, `config`,
-    `ignore`, `attributes`, `gitignore`, `gitignore_global`, `gitattributes`, with or without a leading dot),
-    outside the Workspace's folder and outside the assistant's own folders; otherwise it is left
-    out and `git` may stop with `unable to access`. Files your git settings include (`include.path`,
-    `core.excludesFile`) are not listed: `git` fails on an unreadable include and warns about an unreadable
-    excludes file. On macOS, if `~/.config` or `~/.config/git` is itself a link, `git` may still fail. A
-    different `XDG_CONFIG_HOME` is not followed. (Claude Code would re-open these files itself under its read
-    block, but our `denyRead` of the home takes precedence; hence the list.) These are settings of the
-    sandbox: Claude's file tools do not follow them and stay refused outside the folder.
-  - **Network** (your computer; also any unlocked chat where your own settings turn the sandbox on). A command
-    that connects to a host that isn't allowed waits, and Claude Code asks about it on its output (a
-    `control_request`, `can_use_tool` of `SandboxNetworkAccess` with `{"host":…}`), not through the
-    confirmation tool. The assistant shows a card that names the host, with **Allow** and **Don't allow**,
-    whatever **Ask before acting** says. **Allow** lets every command of that chat reach the host, on any port,
-    until Claude Code stops for it; nothing is saved. **Don't allow**, no answer in 10 minutes, no open page or
-    Stop refuse it, and the command fails. A request of any other kind is refused at once and said in the
-    conversation (an anomaly). Claude Code's settings decide first: allowed domains (also those of
-    `WebFetch(domain:…)` rules; yours, and the folder's own) and `bypassPermissions` mode connect without a card; `dontAsk`
-    mode and `strictAllowlist` refuse without one; auto mode asks nobody. Tools that ignore the proxy
-    variables (plain `ssh`) can't connect at all. Claude Code's documentation does not describe the request
-    in this form; it was read from the published 2.1.337 program.
-  - **What it is not.** Not a complete wall. Hooks, plugins' processes and other programs your settings start run
-    outside it. Lists merge across settings files: your own `~/.claude/settings.json` or managed settings can add
-    directories (`additionalDirectories`), sandbox exceptions (`allowRead`, `allowWrite`, `excludedCommands`) or
-    other loosening, and so can a folder's untracked `.claude/settings.local.json` for the file tools
-    (`additionalDirectories`). Claude Code's own files (skills, plugins, memory, its scratchpad) stay reachable.
-    Web search and web fetch are not stopped by it (they follow Claude Code's permission rules), nor are
-    DarkRoom's tools. On your computer, commands can still read places outside your home folder (on macOS, outside it and `/Volumes`;
-    on Linux and WSL2 mounted drives such as `/mnt`, `/media` and `/mnt/c` stay readable);
-    programs and settings kept in your home folder (conda, python, a repository whose `.git` is above the folder)
-    may not work in them. The assistant itself still reads a figure file that a reply names, to show it to you,
-    anywhere in your home or working folder (it is not sent to Claude).
-  - **Fail closed.** The chat is not started, and the message is not sent, when Claude Code is older than 2.1.314
-    (as in every mode) or its version can't be told; on your computer also on a system without Claude Code's
-    sandbox (it has one on macOS, Linux and WSL2; Linux needs bubblewrap and socat), for a folder whose path the
-    sandbox could read as a pattern (`* ? [ ] \`, invisible characters, a space at its end), or when Claude Code
-    stops because its sandbox can't start. A start that shows another MCP server is stopped before anything
-    runs. There is no fallback: fix the cause, or turn the option off for the Workspace. In a Session, a
-    `sandbox` block in the folder's or your own Claude Code settings that is enabled with `failIfUnavailable`
-    stops Claude Code from starting; the page says to remove it.
-  - **Changing it.** Turning it off is confirmed in the page; in the API `"confine":false` needs
-    `"confirm_unconfined":true` (403 `"code":"workspace_confine_confirm"`). A change ends the running unlocked Claude
-    Code processes of the Workspace, a reply in progress included; the next message starts with the new setting.
-    Only `off` is saved (`"confine":false` in `workspaces.json`). Moving a conversation out of the Workspace, or
-    deleting the Workspace, ends the confinement for it (the notice says so). What was read earlier stays in the
-    conversation. Notices of full access, **Details** and exports say whether and how the chat is confined.
-  - Locked chats, and unlocked chats outside a Workspace, are started as before.
-
-- **Moving a conversation** (`POST api/conversations/ID/workspace` `{"workspace":"w_…"}`, or
-  `""` for No workspace) is refused while a reply is being written (409); its idle Claude Code
-  process is ended, and it keeps its mode, history and Claude Code session. A notice is recorded:
-  "From your next message Claude Code runs in NAME, with its instructions and settings." (DarkRoom
-  only: "…with its instructions."); moving out: "From your next message Claude Code runs in your
-  home directory, without NAME's instructions and settings." (DarkRoom only: "…runs without NAME's
-  instructions."). A locked conversation leaving a Workspace whose files it could read (or has
-  read) adds: "From your next message it has no access to NAME's files; what was already read stays
-  in this conversation."
-- **Deleting a Workspace** removes its record only: its conversations move to No workspace, each
-  with the notice "The Workspace NAME was deleted: this conversation is now in No workspace,
-  without its instructions.", their idle Claude Code ended; the folder and your files are never
-  touched. The delete does not wait for a reply being written: that conversation moves at its
-  next message, with the same notice ("Its Workspace was deleted: …" once the assistant has
-  restarted since), and its Claude Code is started again outside the folder.
-- **`system/init`'s `cwd`**, in both modes, must be the directory Claude Code was started in
-  (`work/` in DarkRoom only; the Workspace folder, or the home, in unlocked Claude Code; compared
-  after following links): another one, or none, stops the start ("did not say it runs in this
-  conversation's working directory").
-- **Details and exports.** A conversation carries its Workspace's id (`workspace`) and the
-  directory Claude Code runs in (`runs_in`: `work/` when locked). Exports name the Workspace (`Workspace: NAME`;
-  JSON `"workspace"`), never its folder.
+**Workspaces.** A Workspace is a named place for related conversations around a folder of the user's (at most 50). With Pi (5c):
+- **A chat in a Workspace starts locked and only sits in the group**: Pi has DarkRoom's tools and no folder tools (nothing of the folder
+  is read, whatever an earlier version trusted), so a folder that has gone is no reason to refuse its messages.
+- **An unlocked chat in a Workspace runs Pi with the Workspace's folder as its working directory**, with Pi's own tools (read, bash, edit
+  and write, and those of the person's extensions) and DarkRoom's, from one static extension that DarkRoom keeps in its own directory
+  (`-e`, with `--no-approve`: the folder's own `.pi` extensions, MCP servers, `APPEND_SYSTEM.md` and skills are not loaded; `--no-context-files
+  --no-skills`: its `AGENTS.md` or `CLAUDE.md` and skills are not read). **Nothing confines Pi** and nothing asks before it runs a command or changes a file; **the folder is
+  read-write; there is no sandbox; two chats in one folder are not locked against each other** (the Pi notice says so). The first unlock in a
+  Workspace needs the person's acknowledgement of it (`409 workspace_full_ack` before; once for each Workspace and folder, Pi's own file
+  `pi-workspace-ack.json`), after Pi's full-access notice. Limits as for any unlocked Pi chat: 30 minutes, 100 tool calls.
+- Pi finds a session by its id **and the directory it was made in**: a session made elsewhere (a chat unlocked in a Workspace, moved in or out of one, or
+  whose Workspace's folder changed) is not continued: the next message starts a new Pi session and gives it the saved text of the
+  conversation, and one notice says so.
+- **What Pi does not have in a Workspace:** Confine to this folder, a Workspace's model (every Pi chat uses its own), the trust of a folder's
+  files and DarkRoom's own tools for them (the `workspace_confine`, `workspace_model` and `workspace_file_tools` flags), the folder's instructions file
+  and settings (so the dialog shows none and says that Pi does not load them). A Claude-era Workspace's saved model, Confine, trusted files and
+  acknowledgement are read and never act with Pi.
+- The page offers **New Workspace**, a Workspace's **+** and pencil, **Work in a folder** and **Move to…** for Pi chats; the dialog has a name, a
+  folder (**Browse…**), what is said of the folder, and Save, Delete, Cancel; no Confine, no model, no Instructions, no Files.
+- The notices the server leaves in a chat (every sentence a DRAFT of 5c-2, in `docs/ASSISTANT-PI-ENGINE.md`, section "5c-2"): moved in, unlocked
+  "From your next message Pi works in the folder of the Workspace NAME."; locked "This conversation is now in the Workspace NAME. It is locked, so Pi does not use the folder until you unlock it.";
+  moved out, unlocked "From your next message Pi no longer works in the folder of the Workspace NAME."; locked "This conversation is no longer in the Workspace NAME.";
+  deleted, "The Workspace NAME was deleted: this conversation is now in No workspace." (and, unlocked, " Pi no longer works in its folder.";
+  without the name, "Its Workspace was deleted: …", after a restart); the first unlocked message in a Workspace's folder, once: "Pi now works in the folder of the Workspace NAME and
+  can read and change the files there." (said again after a move out and back, which is true).
+- Workspaces from an earlier version (`workspaces.json`) stay listed, with their conversations, and work as above. Deleting a Workspace never touches its
+  folder or the files in it; its conversations move to No workspace, with a notice.
+- An earlier Claude Code or Codex conversation that is in a Workspace that exists is **continued with Pi like any other** (**Saved conversations from
+  another engine**, above): it stays in the Workspace and starts locked.
+- The Workspace endpoints are served. `POST api/workspaces`, the trust of a folder's files and `POST api/workspaces/ID/acknowledge-full` answer **409**
+  and write nothing only in a build whose engines have no Workspaces (a test build; never Pi's); `trust-files` is also refused (409) when no engine has the
+  folder tools ("DarkRoom's own tools for a Workspace folder's files are not used with Pi. Nothing was changed."); a Workspace's model is refused for Pi (400
+  "A Workspace's model is not used with Pi: each Pi chat uses its own model. Nothing was changed."); `confine` is not stored when no engine can confine.
+  `GET api/workspaces` lists `full_acknowledged` for the **default engine's own** acknowledgement (for Pi, `pi-workspace-ack.json`, not the Claude-era field) and no
+  `files_*`.
+- `GET api/workspaces/folder-status` and `GET api/folders` (the folder list that **Browse…** used) are still served, only with
+  `Sec-Fetch-Site: same-origin` (else 403), with the rules they always had. A folder must be inside your home directory after
+  following links (`outside_home` for anywhere else, always the same answer); no part of the path may start with a dot
+  (hidden: refused, also in the path as typed); on macOS `~/Library` and what is in it is not listed (a folder in it can still be
+  typed), and the Assistant's own directory and what is in it is refused. The folder list gives names only: links, files and hidden
+  names are left out, sorted, at most 500 names (`truncated` says more), read for at most 3 seconds (and the answer waited for 2
+  seconds more; a slow file system is answered `slow`), with at most 4 listings running at once.
+- A conversation's **export** names its Workspace, as a line `- Workspace: NAME`; while the chat is in the Workspace the export (and the tutorial
+  download) takes the Workspace's folder out of the text (`[workspace folder]`), but not file contents or command output (the full-access notice says so).
+  A chat moved out of its Workspace, or whose Workspace was deleted, can still show the folder's path in an export (other link paths to the folder are not known).
+Details of Confine to this folder and the trust of a folder's files were written for Claude Code and no longer describe anything a person can
+reach; they are in the history of this file (git).
 
 **Workspaces in the page.** Recents lists the Workspaces first, by name, each a group that can be
-collapsed (remembered while the page is open; nothing is kept in the browser), with its conversations,
-its **New conversation** (+: the first message names the Workspace, and its model default
-applies) and **Edit**; "No workspace" comes last (without any Workspace, Recents is one list as before).
-**New Workspace** opens the dialog: a name; the folder, typed as a full path or chosen with **Browse…**, and checked by the
-assistant as you type (after a pause) and again when you create it, showing the rule a folder fails,
-or the folder resolved and whether it has `CLAUDE.md`, `.claude/` and `.mcp.json` (whether they exist,
-nothing more); the instructions (the folder's `CLAUDE.md`, read-only, as text, with its path: edit it
-in JupyterLab or a terminal; the page has no editor, makes no folder, and has no link into JupyterLab,
-whose root folder it does not know); and the model of its new Claude Code chats (Settings
-default, or one of the models). Edit shows the same with the folder read-only, and **Delete Workspace**
-(after a confirmation, Cancel first: the folder and your files in it are never touched, and its
-conversations move to No workspace). **Favourites.** Each conversation's menu (in Recents, in Favourites and next to its
+collapsed (remembered while the page is open; nothing is kept in the browser), with its conversations
+(each has a **+** that starts a chat in it and an **Edit**; **New Workspace** makes one); "No workspace" comes last (without any Workspace,
+Recents is one list as before).
+
+**Favourites.** Each conversation's menu (in Recents, in Favourites and next to its
 title) has **Add to favourites** or, for a favourite, **Remove from favourites**, after **Rename**. The sidebar has a
 **Favourites** group above Recents, a button that collapses and expands it (kept for the page's life, not in the
 browser), with no limit on its rows and none of it when there are no favourites. A favourite of No workspace is listed in
@@ -2789,20 +2415,10 @@ empty box (the box is hidden again and the focus returns to the magnifier) (the 
 not kept: not in the browser's storage, not on the server, not in the address; searching makes no request.
 
 Each conversation's menu (in Recents and next to its title) has
-**Move to…** (the Workspaces and No workspace), unavailable while a reply this page follows is
+**Move to…** (the Workspaces and **No workspace**; it says what a move keeps: for Pi, that an unlocked chat that changes folder gets a new Pi session, given the saved text), unavailable while a reply this page follows is
 being written (a reply running elsewhere, in another tab, is refused by the assistant, and the
 refusal is shown in the dialog);
-**Details**, also for a conversation in a Workspace, shows its Workspace and the directory Claude Code
-runs in. The first unlocked use of a Workspace asks for its **acknowledgement**: in the unlock dialog
-when a conversation in it is unlocked, else (moving an unlocked one in, or a message refused for it) in
-a dialog of its own, saying what the folder contains (`.claude/`, `.mcp.json`), and that its hooks, permission
-rules and MCP servers will run as if you ran `claude` there, possibly without Claude Code's own trust
-prompt (after the first-use notice of full access, in the same dialog, when that has not been accepted
-yet).
-Cancel, focused first, changes nothing; once it is recorded the message, move or unlock goes
-ahead. A message refused because of the folder says why, with **Move to No workspace** (for a new
-conversation, **Start it in No workspace**); one refused because `workspaces.json` can't be read says
-so; either way your message stays in the box.
+**Details**, also for a conversation in a Workspace, shows its Workspace and the directory Pi really runs in (`runs_in`: the Workspace's folder for a chat unlocked in a Workspace that exists, otherwise, locked or not, the chat's own folder under the assistant's `run/`).
 
 **Replies and the page.** A reply belongs to the assistant, not to the page: closing or
 reloading the page leaves it running, and it is saved when it ends. Only Stop, Delete, Delete
@@ -2822,8 +2438,8 @@ version check (below).
 
 **About and a newer version.** Settings → **About** shows the version of this darkroom with
 its commit and build date, as `darkroom version` says (`2.0.0-rc.8 (d5ecdc0, built
-2026-11-28)`), the version of Claude Code as a check of the installed
-program says it (asked when About is opened, with no model call), and DarkRoom's address (`--server`), with
+2026-11-28)`), the version of Pi as its own
+`--version` says it (asked when About is opened, with no model call), and DarkRoom's address (`--server`), with
 **Copy** (the three lines as plain text, for a support request). The assistant reads DarkRoom's
 `GET /config` (`api.min_client_version`, `api.latest_client_version`) on `--server` only, with
 the update check's own request, and keeps what it reads in the update check's cache in the
@@ -2917,7 +2533,7 @@ turns it into paragraphs, lists, tables (built as table elements, cells through 
 rules), code, emphasis and links (ordinary links that open in a new tab
 with no confirmation, the address as their tooltip; http and https only), and figures, each in a sealed frame of its own
 (**Figures and DarkRoom's skills**, below); images are shown only from
-`get_output_image` results and unlocked Claude Code's `figure-file` blocks (PNG or JPEG, as `blob:`). An output image may also be a WebP (checked by its `RIFF`/`WEBP` signature and declared type, at most 8 MB as any image; `get_output_image`'s own limits are lower). An animated WebP is never given to an `<img>`: the page draws its frames on a canvas, so that **Pause animation** / **Play animation** (under the image and in the full-size view) holds and resumes on the frame shown, and it does not start for a reader whose system asks for reduced motion. One the page cannot take apart (or of more than 16 million pixels, or with a frame whose picture is not of the frame's size) is said not to be shown; an animation of a single frame is shown as a still image. Claude Code itself turns a large image from a tool, an animation among them, into a still JPEG (as 2.1.346 does), saves the original beside its transcript and names it in a part of its own after the image; for a DarkRoom tool's result of one image, when that part is exactly `[Image: source: PATH]`, the last of the result, and PATH is this session's own saved copy (`~/.claude/projects/<x>/<session>/tool-results/mcp-darkroom-blob-….webp`, a regular file with no second name (hard link), reached through no link below `~/.claude/projects`, at most 8 MB; not read where names can't be counted, as on Windows) and an animated WebP, the page is given the original instead. Anything else, and any other engine, leaves the image as it came; a Claude Code whose configuration folder is not `~/.claude` shows the still. The still is kept beside the original in the saved conversation and takes its place, oldest first, before anything else is dropped to keep the file under its size limit. Chats saved before this keep their stills. Tool results are always labelled as
+`get_output_image` results and the `figure-file` blocks of unlocked conversations (PNG or JPEG, as `blob:`). An output image may also be a WebP (checked by its `RIFF`/`WEBP` signature and declared type, at most 8 MB as any image; `get_output_image`'s own limits are lower). An animated WebP is never given to an `<img>`: the page draws its frames on a canvas, so that **Pause animation** / **Play animation** (under the image and in the full-size view) holds and resumes on the frame shown, and it does not start for a reader whose system asks for reduced motion. One the page cannot take apart (or of more than 16 million pixels, or with a frame whose picture is not of the frame's size) is said not to be shown; an animation of a single frame is shown as a still image. Tool results are always labelled as
 data, never instructions. Headers on every response: `Content-Security-Policy: default-src
 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self';
 frame-ancestors 'self'; base-uri 'none'; form-action 'self'`, `X-Content-Type-Options:
@@ -2937,19 +2553,19 @@ terms; `engine_notice_accepted`; `terms_changed`, only when another version of t
 terms was accepted and not this one; `setup`,
 `{"version","step","done"}`, `completed` while a guide completed before is under way, and `notices`, the notice versions
 it was last done with, absent when nothing is recorded; `setup_before`, a guide of any version was completed; `engine_off`
-while Claude is not in use; `replying`, the replies being written, when any;
-`reopen_notices`, the ids of the engines whose notice was raised again (one or more of `claude`, `codex`; the guide opens at the engine step only for the engine used for new chats), absent otherwise; `engine`: `found`, `path`, `looked`,
+while Pi is not in use; `replying`, the replies being written, when any;
+`reopen_notices`, the ids of the engines whose notice was raised again (the ids of engines this run offers; the guide opens at the engine step only for the engine used for new chats), absent otherwise; `engine`: `found`, `path`, `looked`,
 `signed_in` (`yes`, `no`, `unknown`), and `version` and `refusal` once the program was asked; nothing is run for it),
-`GET api/engines/{id}` (`{id}` an engine id this run offers, `claude` or `codex`; another is 404; `engine` as in the state, running nothing), `POST api/engines/{id}/check`
-(`{"fresh":true|false}`, required: Claude Code asked how it stands, with `false` only if it was not in the last 30
+`GET api/engines/{id}` (`{id}` an engine id this run offers; another is 404; `engine` as in the state, running nothing), `POST api/engines/{id}/check`
+(`{"fresh":true|false}`, required: Pi asked how it stands, with `false` only if it was not in the last 30
 seconds; answers likewise; both also while there is no DarkRoom address; `by_check` says that `signed_in` is a check's
 and not a reply's), `POST api/notice` (`{}`: the terms;
-`{"engine":"claude"}`: Claude Code's notice), `POST api/setup`
-(`{"step":"welcome"|"terms"|"claude"|"darkroom"|"safety"|"ready","done":true|false}`, both required: the guide's
+`{"engine":"pi"}` answers `engine_notice_accepted:true` and writes nothing: Pi has no notice), `POST api/setup`
+(`{"step":"welcome"|"terms"|"pi"|"darkroom"|"safety"|"ready","done":true|false}`, both required: the guide's
 progress, saved as `<dir>/setup`; 409 for `done`, or a step after `terms`, before the terms are accepted, and for `done`
 on a first setup while something a step needs is missing; a guide that is
 done stays done, unless the request also has `"again":true` (**Set up again**: 400 with `"done":true`, 409 before the
-terms are accepted), which records it as under way; `done` records Claude Code's current notice version when it is
+terms are accepted), which records it as under way; `done` records Pi's current notice version when it is
 accepted, and it is kept while the guide is under way),
 `POST api/settings` (any of `{"default_model","ask_before_acting","window_style","use_engine","default_engine","chat_engine_mark","appearance"}`,
 `chat_engine_mark` a boolean, `appearance` `system`, `light` or `dark` (else 400); the answer always has `chat_engine_mark` and
@@ -2957,7 +2573,7 @@ accepted, and it is kept while the guide is under way),
 answer also has `engine_stopped`, the replies that turning it off stopped), `POST api/updates/dismiss` (`{"version"}`: the
 newer version announced now, else 409), `GET|POST api/update` (`--context local` only: the Update button, above), `POST api/signin`, `POST api/signin/cancel`,
 `POST api/signout`, `GET|DELETE api/conversations`, `GET|DELETE api/conversations/ID`,
-`POST api/conversations/ID/stop`, `POST api/conversations/ID/model` (`{"model"}`, for Claude Code also `"default"`;
+`POST api/conversations/ID/stop`, `POST api/conversations/ID/model` (`{"model"}`, a `provider/id` that is turned on;
 409 while a reply is being written), `POST api/conversations/ID/ask` (`{"ask":"always"|"risky"|"never"}`; 409 while a
 reply is being written; answers the conversation, which has `ask` (its own choice, `""` when it follows Settings),
 `ask_effective` and, with the model `"default"`, `model_resolved`), `POST api/conversations/ID/title` (`{"title"}`: trimmed, 1 to 120
@@ -2974,19 +2590,18 @@ conversation, 503 once the assistant is stopping).
 `POST api/conversations/ID/export` and `GET api/conversations/ID/export/summary` (Export as…,
 below). `GET api/conversations/ID/provenance?job=N` ("How this was made", below).
 `GET api/conversations/ID/jobs` ("Jobs in this chat", below).
-Workspaces (above): `GET api/workspaces` (`{"items":[{"id","name","folder","model","confine","full_acknowledged","files_trusted","created","updated","files_access","files_ask"}],"max":50}`), `POST api/workspaces`
+Workspaces (above): `GET api/workspaces` (`{"items":[{"id","name","folder","model","confine","full_acknowledged","files_trusted","created","updated","files_access","files_ask"}],"max":50}`; with Pi `full_acknowledged` is Pi's own acknowledgement and there is no `files_*`), `POST api/workspaces`
 (`{"name","folder","model","confine","confirm_unconfined"}`; 201 and the Workspace; 400 with
-`"code":"workspace_folder"` when the folder fails a rule; 409 beyond 50), `POST api/workspaces/ID`
+`"code":"workspace_folder"` when the folder fails a rule; 409 beyond 50, and 409 in a build whose engines have no Workspaces; with Pi `confine` and `model` are ignored or refused as **Workspaces** says), `POST api/workspaces/ID`
 (any of `name`, `model`, `confine` (`false` with `"confirm_unconfined":true`); `""` for the Settings default; `folder` is refused, as is a non-empty `mode`),
 `DELETE api/workspaces/ID`, `POST api/workspaces/ID/acknowledge-full` (`{"confirmed":true}`),
 `POST api/conversations/ID/workspace` (`{"workspace"}`), `GET api/workspaces/folder-status?path=P`
 or `?workspace=ID` (`{"folder","exists","ok","problem":{"rule","text"},"instructions_file","settings_dir",
-"mcp_json","instructions","instructions_problem","files"}` (`files` for a Workspace's own only): whether it passes the rules or which fails;
-whether `CLAUDE.md`, `.claude/` and `.mcp.json` exist, the last two never opened; `CLAUDE.md`'s text
-read as in DarkRoom only) and `GET api/folders?path=P` (none or empty: the home; **Browse…**, above);
-the last two only with `Sec-Fetch-Site: same-origin`.
-`POST api/messages` also takes `"unlock"` (**Unlocking**, above) and `"workspace"` for a new conversation (its model
-default applies; an existing conversation is moved instead). Conversations in `GET api/conversations` and
+"mcp_json","instructions","instructions_problem","files"}` (`files` for a Workspace's own only, and none with Pi): whether it passes the rules or which fails;
+with Pi the three file fields are false and the text empty: it loads none of them, a `.mcp.json` included) and `GET api/folders?path=P` (none or empty: the home; the folder list, see **Workspaces** above);
+the last two only with `Sec-Fetch-Site: same-origin`. Both are served, with the rules listed under **Workspaces**.
+`POST api/messages` also takes `"unlock"` (**Unlocking**, above) and `"workspace"` for a new conversation (409 only in a build whose engines have no Workspaces; an
+existing conversation is moved with `POST api/conversations/ID/workspace`). Conversations in `GET api/conversations` and
 `GET api/conversations/ID` carry `workspace` (none for No workspace). Entries of `GET api/conversations` carry
 `favourite: true` for a chat marked as a favourite (none otherwise); a read never changes it.
 
@@ -3005,8 +2620,8 @@ and `GET api/conversations/ID` carry `engine_id`, and `retired_text` for a conve
 **One `client_ref` per conversation.** Each conversation has its own `client_ref` (`mcp-` and 24
 base64url characters), made with it and saved in its history file (`client_ref`); a conversation
 saved before this (or with a value that is not one) gets one at its next message, kept from then
-on. Every `darkroom mcp` started for the conversation gets it in `DARKROOM_MCP_CLIENT_REF`: Claude
-Code's (after an idle exit, a model change, a setting change or a restart as well), the card's
+on. Every `darkroom mcp` started for the conversation gets it in `DARKROOM_MCP_CLIENT_REF`: Pi's
+(after an idle exit, a model change, a setting change or a restart as well), the card's
 preview and the "How this was made" panel's. So every Job the conversation creates carries it,
 DarkRoom's previews are grouped with them, and `list_jobs` with `same_conversation` finds all of
 them. It is not a secret (DarkRoom keeps it on the Jobs).
@@ -3200,7 +2815,7 @@ a number is not a whole count (a limit of 1 to 1000, a remainder of 0 up to the 
 seconds per sign-in (10 seconds when the read failed; "nothing to show" is kept the whole 30) and forgotten when any reply ends (it may have submitted);
 no text of DarkRoom's is passed on and nothing is logged or stored. A later reading shows the line a failed read left out.
 
-**Make a tutorial…** The `…` menu next to the title in the top bar has **Make a tutorial…**, after
+**Make a tutorial…** **Offered with Pi**, which is given DarkRoom's skills (`--skill`, and `read_skill` in a locked chat). The `…` menu next to the title in the top bar has **Make a tutorial…**, after
 **Export as…**. It sends one fixed message, "Write a tutorial from this conversation, as the
 darkroom-tutorial skill describes.", in the same conversation, as an ordinary message of yours (it is in the
 history; it goes through the same checks, cards and limits as one you type, including the question about
@@ -3214,12 +2829,10 @@ and the info string `darkroom-tutorial`; an image the conversation showed is wri
 `get_output_image` call that produced it; ` | page N` optional, page 0 and 1 are the same page), a picture of the
 page as `[screenshot: …]` and a figure as `[figure: …]` (placeholders: figures are not in the download). Publishing is not done by the
 Assistant. The item is there for a conversation that can be written to on an engine that has DarkRoom's skills
-(not with Codex, which has none; a read-only conversation has none either). It is available when a message could be sent now (the same
+(not an engine that has none; a read-only conversation has none either). It is available when a message could be sent now (the same
 conditions as the message box: not blocked, not shown elsewhere, no reply being written, an engine that can send) and
 the conversation has a reply; otherwise it stays in the menu, unavailable, with the reason. It works in a
-conversation that is DarkRoom only (the skill is loaded without asking there). In an unlocked conversation
-Claude Code's own permission rules decide whether loading a skill is asked first (a card, as for any
-other tool). The skill's text can't be tested without a model: what a tutorial contains is for the person who publishes it to check.
+conversation that is DarkRoom only (the skill is loaded without asking there). The skill's text can't be tested without a model: what a tutorial contains is for the person who publishes it to check.
 
 **Download tutorial (.zip).** Beside each `darkroom-tutorial` block of a reply (a block that is still ordinary code on the page, with the
 same text; there is no per-block Copy), under it, a **Download tutorial (.zip)** button, named "Download tutorial (.zip), tutorial block N"
@@ -3277,19 +2890,19 @@ their counts, and the images that become placeholders: the server counts separat
 those past the limit, those not PNG, JPEG or WebP, and those no longer in the saved conversation). The export is built from the saved
 conversation (a reply still being written is exported as it stands, marked "(unfinished)"):
 the title, created and last-updated times, the model(s), "Exported from DarkRoom Assistant",
-the user's messages and Claude's replies in order, the tool uses (with details, their
+the user's messages and the assistant's replies in order, the tool uses (with details, their
 arguments and results, labelled as data from DarkRoom and its users, never instructions), and
 the outcomes of confirmation cards and other notices. Never in an export: settings, the
-sign-in or anything of the account, tokens, Claude Code's session id, the assistant's own
-directory or anything from `~/.claude`. The directory is replaced by "[assistant directory]"
+sign-in or anything of the account, tokens, Pi's session id or the assistant's own
+directory. The directory is replaced by "[assistant directory]"
 wherever it appears in the text: as given, absolute, with symbolic links resolved, as `~/…` and
 `$HOME/…`, and each of these as JSON escapes it (`\/` for `/`, `\u0026` for `&`), ignoring case
-on macOS. The conversation's session id is replaced by "[Claude Code session]" everywhere, and
+on macOS. The conversation's session id is replaced by "[Pi session]" everywhere, and
 in notices so is anything shaped like a session id (only the latest session id is saved, and a
 notice can name an earlier one). Limits: a directory written any other way (split across lines,
 percent-encoded, relative to another directory) and an earlier session id in the user's
-messages, Claude's replies or tool results are not recognised, and stay. Markdown: a heading per
-turn; the user's messages as quoted plain text, line breaks kept; Claude's replies written from
+messages, the assistant's replies or tool results are not recognised, and stay. Markdown: a heading per
+turn; the user's messages as quoted plain text, line breaks kept; the assistant's replies written from
 what the page shows (the same paragraphs, lists, tables, code, emphasis and links the page builds
 from the reply), so that formatting is kept and HTML, images from other sites and links are shown
 as text (a link as its text and `<address>`, never a Markdown link); every text is
@@ -3303,15 +2916,15 @@ and direction-changing characters marked `⟨U+XXXX⟩` with a note; a `figure-f
 ("…, not included"). JSON (`{"format":"darkroom-assistant-export",
 "version":1, "generator", "exported_at", "title", "created", "updated", "models", "unfinished",
 "tool_details", "untrusted", "counts", "messages":[…]}`, each message `{"role":"user"|
-"assistant"|"tool"|"notice", "at", …}`: `text` for the user's, Claude's and notices (with
+"assistant"|"tool"|"notice", "at", …}`: `text` for the user's, the assistant's and notices (with
 `kind`); `tool`, and with details `arguments` and `result` (`text`, `is_error`, `left_out`),
 for a tool use; images by reference only, `{"mime","bytes","job","output","page","available"}`;
-Claude's messages with figures add `figures`: `[{"kind":"svg"|"html"|"png"|"jpeg"|"","state":"shown"|
+The assistant's messages with figures add `figures`: `[{"kind":"svg"|"html"|"png"|"jpeg"|"","state":"shown"|
 "unfinished"|"too_large"|"invalid"|"refused","source","path","note","bytes"}]`, the source with
 hidden characters marked as above, an image file's bytes never included).
 Self-contained HTML: no script at all, `<meta http-equiv="Content-Security-Policy"
 content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none';
-form-action 'none'">`, every text escaped, Claude's Markdown through the page's own rules (no
+form-action 'none'">`, every text escaped, the assistant's Markdown through the page's own rules (no
 HTML, no remote image; links shown as text with their address, never as links), inline CSS,
 light and dark, readable when printed, tool details in `<details>`, figures (an SVG figure as an
 `<img>` of a `data:image/svg+xml` URI: an image loads and runs nothing, hover titles are lost; an
@@ -3356,8 +2969,8 @@ which kind it recorded (as `darkroom login --agent` does): only when DarkRoom an
 recorded a person's (cli) sign-in is the new sign-in ended and not kept; if DarkRoom can't be
 asked, it is kept as an assistant's sign-in.
 
-What is sent to Anthropic (under the user's subscription): what the user types and what the
-tools return. The page says so before the first message.
+What is sent through Pi to the provider of the model chosen: what the user types and what the
+tools return (and, in an unlocked conversation, what Pi reads with its own tools). The page says so before the first message.
 
 Exit status: 0 when stopped (Ctrl-C or SIGTERM), or when a second `--context local --open` showed the page of the
 Assistant already running; 1 a failure (also: another Assistant is using the directory, in `--context local`);

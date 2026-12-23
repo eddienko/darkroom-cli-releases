@@ -10,7 +10,8 @@ documents: [USAGE.md](USAGE.md) is the command reference, [CHANGELOG.md](CHANGEL
 the history of changes.
 
 The DarkRoom Assistant, a chat for your Jobs and Sessions (`darkroom assistant`, or the macOS app below),
-looks like this (the screenshots show invented example data):
+looks like this (the screenshots show invented example data; the first, with its approval card, is from an earlier version
+that answered with Claude Code: with Pi the card is Pi's own, Allow or Don't run, without DarkRoom's preview):
 
 <p>
   <img src="images/assistant-confirmation.png" width="100%" alt="DarkRoom Assistant: after explaining why a Job failed, it asks to submit it again; a card shows the command, DarkRoom's preview and the buttons Run and Don't run. Workspaces and recent conversations are listed in the sidebar." />
@@ -101,17 +102,19 @@ until you remove the download mark, for a file whose checksum you verified. Open
 **DarkRoom Assistant** onto **Applications** and run in Terminal
 `xattr -dr com.apple.quarantine "/Applications/DarkRoom Assistant.app"`, or after the first blocked
 attempt choose "Open Anyway" in System Settings > Privacy & Security. The image's own README says more.
+The app **contains Pi**, the pi coding agent (a fixed release, MIT licensed; about 50 MB more to download, not measured on a real build), so nothing else is installed. You sign in to your model provider inside Pi.
 
 ## The Windows app
 
 A release that carries `DarkRoom-Assistant-Setup-VERSION-x64.exe` (Intel/AMD) and `...-arm64.exe` (Windows on ARM)
 also has the DarkRoom Assistant as a Windows 11 app. Check your download against `checksums.txt` as above (the
 `Get-FileHash` lines, with the installer's name), then run it. It installs for your user only, without an
-administrator, adds a Start menu entry and nothing to `PATH`. Claude Code or Codex you install yourself.
+administrator, adds a Start menu entry and nothing to `PATH`. It **contains Pi**, the pi coding agent (a fixed release, MIT licensed, in the `pi`
+folder beside the program; about 50 to 60 MB more in each installer, not measured on a real build), so nothing else is installed. You sign in to your model provider inside Pi.
 The installers are **not signed**: Windows may show "Windows protected your PC" (choose **More info**, then
 **Run anyway**), and Smart App Control or a managed computer may block them (general Windows behaviour, not tried by us).
 There is no automatic update: quit the app (also from the icon near the clock) and run the newer installer.
-Uninstall it in Settings > Apps; your sign-ins and conversations in `%USERPROFILE%\.darkroom` are kept.
+Uninstall it in Settings > Apps; your DarkRoom sign-in and conversations (`%USERPROFILE%\.darkroom`) and Pi's sign-ins (`%USERPROFILE%\.pi`) are kept.
 In scripts: with the app running, a silent (`/S`) install changes nothing and ends with exit code 2; a silent
 uninstall also removes nothing but still reports success (an NSIS limitation), so check that the app is gone.
 
