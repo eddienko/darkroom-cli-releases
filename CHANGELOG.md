@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.8.1
+
+The DarkRoom Assistant shows DarkRoom's own card again before it runs something, and the "Save a note" card has more room for the note.
+
+- **Before DarkRoom runs something, you see DarkRoom's own card again.** In v2.8.0 the question before a Job, a Workflow, a Session, an upload or
+  the default output location was shown as "A question from one of your Pi extensions" with the raw call. It is now DarkRoom's card: what will run,
+  in full, DarkRoom's preview for a custom Job or a Workflow, the purpose the assistant gave, and the exact call, folded. Hidden characters are
+  marked in what will run, the purpose and the exact call. The buttons are **Allow** and **Don't run**; **Allow** waits for the preview, and can't be chosen when the preview fails. What asks, and when, has not changed: **Ask** and
+  **Auto** both ask, **Never** answers yes at once and says so. A question from an extension of your own, or one that does not name the call as Pi
+  made it, still gets the card that says DarkRoom has not checked it. The Assistant's extension runs before your own ones, so one of yours can't
+  change a call after you were asked: Pi then blocks it. The card does not protect against your own extensions otherwise: they run with your rights,
+  and one can replace a DarkRoom tool with its own.
+- **The approval question can no longer be switched off from a chat.** In v2.8.0, `/confirm-darkroom off` typed in a chat switched off the question
+  before DarkRoom's Job, Session, upload and default output location tools until Pi restarted, while the page still showed Ask or Auto. The extension
+  that comes with the Assistant no longer has that command. **Ask before acting** is the one switch, and the page shows it. If you keep your own
+  `confirm-darkroom.ts`, its command switches only your copy off.
+- **More room for the note on the "Save a note" card.** The note's box is as wide as the card, starts at eight lines, grows with the text to half
+  the window, and can be dragged taller. How it went and the Jobs it is about are under it, side by side. After you answer, the note stays readable
+  and can't be changed.
+- **The Welcome screen now says correctly what the Assistant asks before**: running a Workflow and rerunning a Job are among them, as they have been
+  since v2.8.0.
+- You do not accept anything again, and the setup guide does not open again.
+
 ## v2.8.0
 
 The DarkRoom Assistant now answers with Pi (the pi coding agent) instead of Claude Code and Codex, and you accept the Terms again and see the setup guide again.

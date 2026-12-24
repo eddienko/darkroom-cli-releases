@@ -9,16 +9,16 @@ This repository only carries the programs (see [Releases](../../releases)) and t
 documents: [USAGE.md](USAGE.md) is the command reference, [CHANGELOG.md](CHANGELOG.md)
 the history of changes.
 
-The DarkRoom Assistant, a chat for your Jobs and Sessions (`darkroom assistant`, or the macOS app below),
-looks like this (the screenshots show invented example data; the first, with its approval card, is from an earlier version
-that answered with Claude Code: with Pi the card is Pi's own, Allow or Don't run, without DarkRoom's preview):
+The DarkRoom Assistant, a chat for your Jobs and Sessions (`darkroom assistant`, or the macOS and Windows apps below),
+looks like this (the screenshots show invented example data). It answers with Pi, the pi coding agent: the apps contain it;
+for `darkroom assistant` you install it yourself (1.10.0 or later).
 
 <p>
-  <img src="images/assistant-confirmation.png" width="100%" alt="DarkRoom Assistant: after explaining why a Job failed, it asks to submit it again; a card shows the command, DarkRoom's preview and the buttons Run and Don't run. Workspaces and recent conversations are listed in the sidebar." />
+  <img src="images/assistant-confirmation.png" width="100%" alt="DarkRoom Assistant: after explaining why a Job failed, it asks to submit it again; the card Submit a custom Job shows the command, DarkRoom's preview, the purpose and the buttons Allow and Don't run. Workspaces and recent conversations are listed in the sidebar." />
 </p>
 <p>
   <img src="images/assistant-figure.png" width="49%" align="top" alt="DarkRoom Assistant showing, inside a reply, a bar chart of the run times of six Jobs, with the failed one in orange." />
-  <img src="images/assistant-settings.png" width="49%" align="top" alt="DarkRoom Assistant settings, General: the model for new chats, Ask before acting for new chats set to Auto, the window style and the setup guide." />
+  <img src="images/assistant-settings.png" width="49%" align="top" alt="DarkRoom Assistant settings, General: the model for new chats, Ask before acting for new chats set to Auto, the appearance and the window style." />
 </p>
 
 ## Install
@@ -102,7 +102,7 @@ until you remove the download mark, for a file whose checksum you verified. Open
 **DarkRoom Assistant** onto **Applications** and run in Terminal
 `xattr -dr com.apple.quarantine "/Applications/DarkRoom Assistant.app"`, or after the first blocked
 attempt choose "Open Anyway" in System Settings > Privacy & Security. The image's own README says more.
-The app **contains Pi**, the pi coding agent (a fixed release, MIT licensed; about 50 MB more to download, not measured on a real build), so nothing else is installed. You sign in to your model provider inside Pi.
+The app **contains Pi**, the pi coding agent (a fixed release, MIT licensed; about 50 MB of the download), so nothing else is installed. You sign in to your model provider yourself: **Settings**, **Accounts** in the Assistant shows how.
 
 ## The Windows app
 
@@ -110,7 +110,7 @@ A release that carries `DarkRoom-Assistant-Setup-VERSION-x64.exe` (Intel/AMD) an
 also has the DarkRoom Assistant as a Windows 11 app. Check your download against `checksums.txt` as above (the
 `Get-FileHash` lines, with the installer's name), then run it. It installs for your user only, without an
 administrator, adds a Start menu entry and nothing to `PATH`. It **contains Pi**, the pi coding agent (a fixed release, MIT licensed, in the `pi`
-folder beside the program; about 50 to 60 MB more in each installer, not measured on a real build), so nothing else is installed. You sign in to your model provider inside Pi.
+folder beside the program; about 40 to 50 MB of each installer), so nothing else is installed. You sign in to your model provider yourself: **Settings**, **Accounts** in the Assistant shows how.
 The installers are **not signed**: Windows may show "Windows protected your PC" (choose **More info**, then
 **Run anyway**), and Smart App Control or a managed computer may block them (general Windows behaviour, not tried by us).
 There is no automatic update: quit the app (also from the icon near the clock) and run the newer installer.
@@ -145,10 +145,11 @@ replace your own copy by hand, as below.
 Or by hand:
 
 To update: repeat the [Install](#install) steps over your copy, then restart `darkroom assistant`
-(Ctrl-C in the terminal that runs it, then start it again), if you use it. The assistant downloads
-nothing and never updates itself. In a DarkRoom Session, ask your administrators for a newer
-darkroom, or put the Linux file in `~/bin` as your own copy; an assistant already running keeps its
-version until its Session is stopped.
+(Ctrl-C in the terminal that runs it, then start it again), if you use it. The assistant never updates
+by itself. On your own Mac or Linux computer, its notice of a newer version has an **Update** button, which asks first
+and then runs the same update; on Windows, run `darkroom update` in a terminal, or install the newer app. In a DarkRoom
+Session, ask your administrators for a newer darkroom, or put the Linux file in `~/bin` as your own copy; an assistant
+already running keeps its version until its Session is stopped.
 
 `darkroom` tells you, at most once a day and only in a terminal, when DarkRoom announces a
 newer version (download it from this repository and verify it against `checksums.txt`); it
