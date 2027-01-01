@@ -14,7 +14,7 @@ looks like this (the screenshots show invented example data). It answers with Pi
 for `darkroom assistant` you install it yourself (1.10.0 or later).
 
 <p>
-  <img src="images/assistant-confirmation.png" width="100%" alt="DarkRoom Assistant: after explaining why a Job failed, it asks to submit it again; the card Submit a custom Job shows the command, DarkRoom's preview, the purpose and the buttons Allow and Don't run. Workspaces and recent conversations are listed in the sidebar." />
+  <img src="images/assistant-confirmation.png" width="100%" alt="DarkRoom Assistant: after explaining why a Job failed, it asks to submit it again; the card Submit a custom Job shows the command, DarkRoom's preview, the purpose and the buttons Allow and Don't run. Workspaces and recent chats are listed in the sidebar." />
 </p>
 <p>
   <img src="images/assistant-figure.png" width="49%" align="top" alt="DarkRoom Assistant showing, inside a reply, a bar chart of the run times of six Jobs, with the failed one in orange." />
@@ -114,7 +114,7 @@ folder beside the program; about 40 to 50 MB of each installer), so nothing else
 The installers are **not signed**: Windows may show "Windows protected your PC" (choose **More info**, then
 **Run anyway**), and Smart App Control or a managed computer may block them (general Windows behaviour, not tried by us).
 There is no automatic update: quit the app (also from the icon near the clock) and run the newer installer.
-Uninstall it in Settings > Apps; your DarkRoom sign-in and conversations (`%USERPROFILE%\.darkroom`) and Pi's sign-ins (`%USERPROFILE%\.pi`) are kept.
+Uninstall it in Settings > Apps; your DarkRoom sign-in and chats (`%USERPROFILE%\.darkroom`) and Pi's sign-ins (`%USERPROFILE%\.pi`) are kept.
 In scripts: with the app running, a silent (`/S`) install changes nothing and ends with exit code 2; a silent
 uninstall also removes nothing but still reports success (an NSIS limitation), so check that the app is gone.
 

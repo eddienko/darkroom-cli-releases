@@ -143,8 +143,8 @@ old copy. The choice and its reason are one line of the app's support log (no pa
 `uk.ac.cam.ast.darkroom.assistant`) and open the app again. `darkroom update --rollback` is not extended to the bundle (it refuses there). Run in a terminal, a `darkroom` that is
 inside a bundle is still refused unless that variable is set in its environment, and the running program is then still the bundled one. The
 running app is never restarted by an update: **quit DarkRoom Assistant and open it again to use the new version**; the running app
-keeps its old code, but tools it starts from now on may already be the new version (when it is already running its own copy, the update replaces
-that file), so opening it again before you go on is recommended.
+keeps its old code until then. When it is already running its own copy, the update replaces that file, so tools it starts from now on may already
+be the new version, and opening it again before you go on is recommended; when it runs the bundled program, its tools stay the old version too.
 
 **Windows.** A running `.exe` cannot be replaced, so `darkroom update` downloads and checks the new program as before
 and saves it next to the old one as `darkroom.new.exe`, prints the two steps that finish the job in both forms
@@ -604,7 +604,7 @@ with their own tools (nothing reliably keeps an unlocked Pi out of your DarkRoom
 have, terminals included, though these four tools use only the Jupyter file interface (the contents API and `files/`), never a
 terminal, a kernel or anything that runs code; (c) they take any one of your running Sessions, not only ones an assistant started
 (owner decision), found through DarkRoom's own list before the token is sent anywhere, and the token goes only to that Session's
-own https address, never followed to another; (d) `session_ls` and `session_read` may leave the Session out only when exactly one is running (with several, the answer lists them and asks, and no guess is made); `session_download` and `session_upload` REQUIRE the Session's id (the call is refused without it, before anything is sent), so that the approval card always shows which Session: its id, never its name; (e) a Jupyter file upload cannot be exclusive: the name is checked free just before, and a file that
+own https address, never followed to another; (d) `session_ls` and `session_read` may leave the Session out only when exactly one is running (with several, the answer lists them and asks, and no guess is made); `session_download` and `session_upload` REQUIRE the Session's id (the call is refused without it, before anything is sent), so that it is always clear which Session is meant, and an upload's approval card shows it: its id, never its name; (e) a Jupyter file upload cannot be exclusive: the name is checked free just before, and a file that
 appears in between is replaced; (f) a file uploaded to a Session can be run later by whatever you start there.
 
 ## darkroom session cp [flags] SOURCE... DEST
@@ -1086,9 +1086,10 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
   fails or is cancelled aborts its multipart upload. One regular file, at most 256 MB each way, 5 minutes per call (the CLI's own
   multipart code, 8-MiB parts, sent one after the other). The result is one short fact (what was copied, bytes, where), never
   the key, and the storage system's own error texts are never passed on. Because they change something, both are annotated not
-  read-only: the chat's **Ask before acting** setting asks for them like any other tool that acts (the default asks; in a
-  chat set to **never ask**, an upload goes without a card, which the owner accepted knowingly, 2026-12-12), and the card names
-  the action ("Copy a file from your storage into the Workspace folder" / "...from the Workspace folder into your storage") with
+  read-only. In the Assistant, an **upload** follows the chat's **Ask before acting** setting like any other tool that acts (the default asks; in a
+  chat set to **Never**, it goes without a card, which the owner accepted knowingly, 2026-12-12); a **download**, which only makes a new
+  file in the Workspace folder, never asks (owner, 2026-12-22). The same holds for `session_upload` and `session_download`. The upload's card names
+  the action ("Copy a file from the Workspace folder into your storage") with
   the location, the path and the Workspace file as the model wrote them (the size is not on the card). `--read-only` and
   the Jobs panel do not serve them.
 - **The tools.** 37 by default (and `search_notes` and `read_note` where DarkRoom has saved notes switched on, below; `remember` only inside the Assistant). **`--read-only`** serves only 16: the eleven read tools of the
@@ -1168,11 +1169,11 @@ Serves DarkRoom tools to an AI assistant on this computer over the Model Context
 | `storage_list` | none, or `location` (name, id, or id without `loc_`), `path` (a folder, default the root), `cursor`, `limit` (1-200, default 100) | with none: your object-storage locations (name, access, s3 address, quota and usage, whether a personal key can reach it), and `key_note` (one sentence) when the key can't be used now. With a location: the names, types, sizes and times of what is directly in the folder, paths relative to the location, `next_cursor` (a name given for a file that is no folder describes that one object). Not in `--read-only` |
 | `storage_stat` | `location`, `path` | one object or folder: type, size, modification time and a content type guessed from the name only. Not in `--read-only` |
 | `storage_read` | `location`, `path`, `max_bytes` (1-262144, default 65536) | a text file's first `max_bytes` bytes (`truncated` says there is more); a PNG, JPEG or WebP image up to 8 MB as MCP image content (downscaled as `get_output_image` does); a binary file, or a larger image, gives only its size and type. Labelled untrusted. Not in `--read-only` |
-| `storage_download` | `location`, `path` (the object), `local_path` (a NEW file inside the Workspace folder, in a folder that exists) | copies the object there: `copied` (a sentence), `bytes`, `local_path`. Never replaces a file; at most 256 MB. Not read-only (it may ask first); not in `--read-only`; Workspace folder only |
+| `storage_download` | `location`, `path` (the object), `local_path` (a NEW file inside the Workspace folder, in a folder that exists) | copies the object there: `copied` (a sentence), `bytes`, `local_path`. Never replaces a file; at most 256 MB. Not read-only (a client may ask first; the Assistant doesn't); not in `--read-only`; Workspace folder only |
 | `storage_upload` | `local_path` (a file inside the Workspace folder), `location`, `path` (the NEW object's name) | copies the file there: `copied`, `bytes`. Never replaces an object; no delete; at most 256 MB. Not read-only (it may ask first); not in `--read-only`; Workspace folder only |
 | `session_ls` | `session` (a Session id; may be left out only when exactly one Session is running), `path` (a folder of the Session's home, default the home), `cursor`, `limit` (1-200, default 100) | the names, types, sizes and times of what is directly in the folder, `next_cursor`, and which Session. Read-only. Not in `--read-only`; refuses with `--context session` (below) |
 | `session_read` | `session`, `path`, `max_bytes` (1-262144, default 65536) | a text file's first `max_bytes` bytes, labelled untrusted (a binary file or an image gives its size and type only). Not in `--read-only` |
-| `session_download` | `session` (REQUIRED: the Session's id), `path` (the file in the Session's home), `local_path` (a NEW file inside the Workspace folder) | copies it there: `copied`, `bytes`. Never replaces a file; at most 256 MB. Not read-only (it may ask first); Workspace folder only |
+| `session_download` | `session` (REQUIRED: the Session's id), `path` (the file in the Session's home), `local_path` (a NEW file inside the Workspace folder) | copies it there: `copied`, `bytes`. Never replaces a file; at most 256 MB. Not read-only (a client may ask first; the Assistant doesn't); Workspace folder only |
 | `session_upload` | `session` (REQUIRED: the Session's id), `local_path` (a file inside the Workspace folder), `path` (the NEW file's path in the Session's home) | copies it there, making missing parent folders as `darkroom session cp` does: `copied`, `bytes`. Never replaces anything; no delete (a failed upload deletes its own partial file); at most 256 MB. Not read-only (it may ask first) |
 | `list_jobs` | `state` (comma separated), `q` (words to search for, at most 200 characters), `limit` (1-100, default 20), `cursor`, `same_conversation` (`true`: only the Jobs with this server's `client_ref`, through DarkRoom's `client_ref` filter; not with `--read-only`, unless `DARKROOM_MCP_CLIENT_REF` gives it a conversation's) | your Jobs, newest first: number, name, kind, state, workflow, times, failure, `purpose` and `client_ref` (when present). `q` is sent as `GET /jobs?q=` with the surrounding whitespace removed (blank is left out; a control character, a tab or a line break between words included, is refused before anything is sent), and DarkRoom does the matching: every word must appear, ignoring case, in the Job's name, `purpose`, or an input's path, storage location identifier or URI, and a `q` that is only a Job number also finds that Job. A DarkRoom older than this matches the whole `q` as one piece of text in names and input paths, so several words may find nothing there. `state`, `q` and `same_conversation` narrow each other; pass `cursor` with the same `q` and `state`. The description tells the assistant to search earlier Jobs before repeating a kind of task, to say what was used and ask whether to use it again, that different data means checking the result again, that a fitting published Workflow is still preferred, and that a Job's state does not say its result was good |
 | `get_job` | `number` | one Job: state, failure, workflow and parameters or command (each at most 16 KB), inputs, output location, resources, times, `purpose` and `client_ref` (when present) |
@@ -1448,7 +1449,7 @@ signed in, not an agent sign-in, the sign-in ended, a protocol failure).
 
 **Where to run it: only on the user's own single-user computer, or in a DarkRoom Session.**
 Never on a machine where other people are logged in at the same time: they could reach its
-local port and use the assistant's DarkRoom sign-in and the user's conversations (the page's
+local port and use the assistant's DarkRoom sign-in and the user's chats (the page's
 checks stop other web sites, not other local users). Anything running as you (in a DarkRoom
 Session also Jobs that mount your home) can read the assistant's DarkRoom sign-in and your Pi
 sign-in.
@@ -1458,7 +1459,7 @@ own** except in the Mac and Windows apps, which carry Pi: the `pi` program (1.10
 apps carry the exact version they were built with, and use it first; **Where Pi is looked
 for**, below) and signed in, inside Pi, to the provider of their choice (with the command that Settings, Accounts, Sign-in to providers shows for each provider, run in a terminal; the Assistant has no sign-in button for
 Pi yet), with DarkRoom's tools (`darkroom mcp`). darkroom never handles the Pi sign-in and never
-talks to a provider itself: Pi does. What Pi can do depends on the conversation, which is **locked**
+talks to a provider itself: Pi does. What Pi can do depends on the chat, which is **locked**
 (the default: DarkRoom's tools only) or **unlocked** (Pi's own tools as well, with nothing confining
 it and nothing asking first; **Modes**, below). The Assistant writes nothing under `~/.pi`.
 
@@ -1494,7 +1495,7 @@ longer looks for or runs them. This branch is deliberately less guarded than the
   to the check of the `camsper` row (`pi auth check` does not load extensions, so that row is read from `pi -e <file> --list-models`). It registers the
   provider `camsper` (`https://camsper.ast.cam.ac.uk/claude`, API `anthropic-messages`, the Authorization header, one model `camsper-local-large`, 131072 tokens of
   context, 16384 of output) with the key given as the NAME `$CAMSPER_API_KEY`, and registers nothing when that variable is empty. The key is each person's, set in
-  Settings, Accounts, Environment variables for providers; it is not in the program. It is not a tool and gives the model no access. Conversations with that model go to CAMSPER's
+  Settings, Accounts, Environment variables for providers; it is not in the program. It is not a tool and gives the model no access. Chats with that model go to CAMSPER's
   gateway and not to Anthropic.
   With **Ask before acting** set to **Never** every such question, the Assistant's own too, is answered yes at once, so DarkRoom's
   actions run without asking and a guard extension is bypassed (**Ask before acting**, below).
@@ -1507,8 +1508,8 @@ longer looks for or runs them. This branch is deliberately less guarded than the
   Settings, Accounts, Sign-in to providers (a read-only check), and else learned from the first message.
 - The terms and the notices were rewritten for Pi and must be accepted again.
 
-Conversations made with Claude Code or Codex stay in the list: they can be read, exported and deleted,
-and continued with Pi after a card asks (**Saved conversations from another engine**, below). Nothing
+Chats made with Claude Code or Codex stay in the list: they can be read, exported and deleted,
+and continued with Pi after a card asks (**Saved chats from another engine**, below). Nothing
 of those programs is written or deleted by DarkRoom.
 
 Flags:
@@ -1530,9 +1531,9 @@ Flags:
   usage error.
 - `--exit-with-stdin` and `--events-fd N`: for a program that starts the Assistant; **For a program that starts the
   Assistant**, below.
-- `--mode`: **removed** (every conversation starts locked; **Modes**, below). Up to 2.1.1 it gave the mode of new
-  conversations while none was saved. Now `--mode darkroom` is accepted and ignored, with a line on standard error
-  that says it is deprecated; `--mode full` is a usage error ("--mode full was removed: unlock a conversation in the
+- `--mode`: **removed** (every chat starts locked; **Modes**, below). Up to 2.1.1 it gave the mode of new
+  chats while none was saved. Now `--mode darkroom` is accepted and ignored, with a line on standard error
+  that says it is deprecated; `--mode full` is a usage error ("--mode full was removed: unlock a chat in the
   page."), as is any other value. The flag is no longer listed in the help.
 - `--context session|local` (default `session`): where the Assistant runs: a DarkRoom Session, or your own computer.
   The same as the environment variable `DARKROOM_ASSISTANT_CONTEXT`; the flag wins over the variable, and an empty
@@ -1540,12 +1541,12 @@ Flags:
   status 2). It is never inferred (not from the Hub's variables, `--public-origin`, the browser or the operating
   system), it is for this launch only, and `GET api/state` reports it as `context`. The page and the server's messages that speak of the Session's terminal, files, folders or lifetime
   speak of this computer instead; `--listen` may be left out, `--open` may be given, the data directory is locked,
-  Pi is looked for in more places, the DarkRoom address may be given in the page, an unlocked conversation has a stronger notice,
+  Pi is looked for in more places, the DarkRoom address may be given in the page, an unlocked chat has a stronger notice,
   and the page says how to get a newer `darkroom` (all below). `local` is for
   your own computer, in your own browser (supported on macOS; Linux not yet tried); a Mac app for Apple silicon (macOS 13.3 or
   later) is released as a disk image, ad-hoc signed but not signed with an Apple identity or notarised (the first open needs a step
   the releases README gives); there is none for Intel Macs or Linux. Nothing else differs:
-  the command lines and environments are the same (every conversation starts locked), and what is given to
+  the command lines and environments are the same (every chat starts locked), and what is given to
   the model does not depend on it. What this section says of "this Session" describes `session`.
 - `--open` (only with `--context local`; off unless given; no environment variable): once the page is served, open
   the default browser at it. With any other context it is a usage error (exit status 2), as it is on a system other
@@ -1601,7 +1602,7 @@ starts; the page asks for the address, and until it has one it sends nothing to 
 included) and takes no message or sign-in. An address typed in the page must pass the rule of `--server` (https;
 http only for `localhost`, `127.0.0.1` and `[::1]`; no user name), be plain ASCII without `?` or `#`, and answer
 `GET /api/v2/config` as a DarkRoom of API v2, asked without any credential. It is read only from that field: never from
-the page's URL, a conversation or a model. The first address is saved and used at once (the page reloads). A saved
+the page's URL, a chat or a model. The first address is saved and used at once (the page reloads). A saved
 file that can't be read or holds no good address is not used; the page says why and asks again. One given by the flag
 or the variable can't be changed in the page, which has no address block for it: the setup guide's DarkRoom step names
 it once, in the sign-in's own text (signed in, signed out or waiting), and when a sign-in fails there it also says where
@@ -1612,36 +1613,36 @@ Changing a saved address (the setup guide's DarkRoom step: Settings, General, **
 confirmation naming both addresses. It is refused while any reply is being written. The Assistant cancels a sign-in waiting for approval, signs out of the old DarkRoom exactly as Sign
 out does (the sign-in is ended at the address it was made at and removed here; if the old DarkRoom can't be reached,
 the page says to revoke it there), saves the new
-address, and then takes no message or sign-in until it is stopped and started again. Conversations, Workspaces and
+address, and then takes no message or sign-in until it is stopped and started again. Chats, Workspaces and
 settings are kept. `--context session` takes `--server` or `$DARKROOM_URL` as before, and never reads or writes the
 saved address.
 
-**Each conversation belongs to one DarkRoom (`--context local`).** A conversation records the address it was made at
+**Each chat belongs to one DarkRoom (`--context local`).** A chat records the address it was made at
 (`darkroom` in its file; compared as written, without surrounding spaces or slashes at its end). At another address,
 after a change in the page or a different `--server` or `$DARKROOM_URL`, its Job numbers and storage locations would
 mean other things, so it can be read, exported, renamed, deleted and moved between Workspaces, but not continued: the
-page says "This conversation belongs to OLD. The Assistant now uses NEW, so you can read and export it, but not
+page says "This chat belongs to OLD. The Assistant now uses NEW, so you can read and export it, but not
 continue it. Start a New chat.", with the message box disabled. The server refuses a message in it, an unlock
 request, an answer to a confirmation card and a new "How this was made" (409, `darkroom_other`): nothing of it is sent to
 Pi, and the DarkRoom in use is not asked about its Jobs. Summaries saved in it are still shown, and its links,
 also in exports, go to its own DarkRoom. At its own address again, it can be continued.
 
-A conversation saved without the record (by an earlier version) gets it when it is next used in `local` (a message, an
+A chat saved without the record (by an earlier version) gets it when it is next used in `local` (a message, an
 unlock, a "How this was made" that is saved), with the address then in use; one that has never been through a change
-of address is therefore allowed. Before the page changes the address, every conversation without a record gets the old
-one; if any conversation file can't be read or written, the address is not changed (the message names the file). The
-record does not count towards a conversation's size limit. `--context session` neither makes nor looks at it; earlier
-versions of `darkroom` read a file that has it, and leave it out if they save that conversation again.
+of address is therefore allowed. Before the page changes the address, every chat without a record gets the old
+one; if any chat file can't be read or written, the address is not changed (the message names the file). The
+record does not count towards a chat's size limit. `--context session` neither makes nor looks at it; earlier
+versions of `darkroom` read a file that has it, and leave it out if they save that chat again.
 
 If the saved DarkRoom requires a newer `darkroom`, the Assistant refuses to start, as any command does; give another
 address with `--server`, or remove `darkroom-address`.
 
-**Full access on your own computer (`--context local`).** Every conversation starts locked. The full access
+**Full access on your own computer (`--context local`).** Every chat starts locked. The full access
 notice of Pi (its card) shows also: "Unlocked, Pi can read anything you can on this computer, including your SSH keys,
 passwords saved in files and other sign-ins, and it can run commands and change or delete files, with your
 permissions. Nothing confines it (Pi has no sandbox) and nothing asks you before it runs a command or changes a file (Pi has no permission
 system). Use it only if you need it." The unlock dialog says the same in its own shorter words (**Unlocking**).
-Before a conversation is unlocked there, and before any message in an unlocked one, the notice must be
+Before a chat is unlocked there, and before any message in an unlocked one, the notice must be
 accepted, once (`local-pi-full-notice-accepted`); an acceptance in a Session with the same directory
 (`pi-full-notice-accepted`) does not count.
 
@@ -1693,10 +1694,10 @@ updates nothing.
 
 Its directory is `$DARKROOM_ASSISTANT_DIR`, default `~/.darkroom/assistant` (0700): `config/`
 (the assistant's DarkRoom sign-in, 0600 files), `work/` (the working directory of the short-lived programs the
-Assistant starts for itself, such as a preview), `run/` (one folder for each conversation, which is Pi's working directory:
+Assistant starts for itself, such as a preview), `run/` (one folder for each chat, which is Pi's working directory:
 its `.pi/mcp.json` (0600), Pi's own session files and the sockets), `conversations/`
-(the saved conversations: one 0600 JSON file each, at most 200 conversations of 4 MB; Delete
-and Delete all in the page; Pi keeps its own copy of each conversation in that conversation's `run/` folder, which is
+(the saved chats: one 0600 JSON file each, at most 200 chats of 4 MB; Delete
+and Delete all in the page; Pi keeps its own copy of each chat in that chat's `run/` folder, which is
 deleted with it), `workspaces.json` (the Workspaces, 0600; **Workspaces**, below), `pi-workspace-ack.json` (Pi's own acknowledgements of Workspaces, 0600),
 `run/pi-extension/darkroom-mcp.ts` (the one extension that gives Pi DarkRoom's tools in a Workspace's folder, 0600 in a 0700 folder), and Pi's settings: `pi-models.json`
 (the models turned on and the default), `pi-model-list.json` (the short list of models offered; made only when
@@ -1755,13 +1756,13 @@ seconds) and for requests in progress (at most 5 more seconds) before it exits.
   | `state` | after `serving`, and whenever a count changes | `waiting`: confirmation cards waiting for an answer; `replying`: replies being written; `unlocked`: running Pi processes that were started unlocked |
   | `failed` | before a startup that ends with an error (usage errors included, once the descriptor is accepted) | `reason`: `directory_in_use`, `too_old` (this darkroom is older than DarkRoom's minimum) or `other`; take an unknown one as `other` |
 
-**Pi.** One Pi process per conversation, in the conversation's own folder `run/<conversation>` (0700, trusted
+**Pi.** One Pi process per chat, in the chat's own folder `run/<conversation>` (0700, trusted
 for that folder only, with `--approve`), started as:
 
 ```
 pi --mode rpc --session-dir <dir>/run/<conversation>/pi-sessions --session-id <UUID>
   --approve --no-context-files --no-skills
-  [--tools 'mcp__darkroom__*']                      (locked conversations only)
+  [--tools 'mcp__darkroom__*']                      (locked chats only)
   --append-system-prompt <DarkRoom's instructions> --model <provider/id>
 ```
 
@@ -1769,9 +1770,9 @@ pi --mode rpc --session-dir <dir>/run/<conversation>/pi-sessions --session-id <U
   name or an alias is never passed, and no Pi is started for a chat that has none.
 - **The tools.** `<dir>/run/<conversation>/.pi/mcp.json` (0600) declares one MCP server, `darkroom` (this program's `mcp`,
   with `DARKROOM_CONFIG_DIR` the assistant's `config/`, `DARKROOM_URL` the `--server`, `DARKROOM_MCP_CLIENT_REF` the
-  conversation's `client_ref`, `DARKROOM_MCP_FIGURES=1`), exposed directly to the model (`"exposure": "direct"`).
+  chat's `client_ref`, `DARKROOM_MCP_FIGURES=1`), exposed directly to the model (`"exposure": "direct"`).
   **Locked:** `--tools 'mcp__darkroom__*'` limits the model to DarkRoom's tools. That is the only thing that keeps a
-  locked conversation from Pi's own tools. **Unlocked:** there is no `--tools`, so the model has Pi's default tools
+  locked chat from Pi's own tools. **Unlocked:** there is no `--tools`, so the model has Pi's default tools
   (`read`, `bash`, `edit`, `write`, or the user's own `defaultTools`), those of the user's extensions and MCP servers,
   and DarkRoom's.
 - **The user's own Pi.** Pi's settings, extensions, models and MCP servers (in `~/.pi/agent` and Pi's other places)
@@ -1786,7 +1787,7 @@ pi --mode rpc --session-dir <dir>/run/<conversation>/pi-sessions --session-id <U
   user's own provider variables (a key such as `ANTHROPIC_API_KEY`, say) reach Pi. Locked or unlocked it is the same,
   and `DARKROOM_CONFIG_DIR` is the Assistant's own `config/` (an unlocked Pi's shell finds the Assistant's sign-in
   through it, not the user's own).
-- **Environment variables for providers** (Settings → Accounts; called "Pi environment" until 2026-12-22). After a variable is set or removed (and the server took it) the page reads the sign-ins and refreshes the models list once, so a key-only provider such as CAMSPER shows its key and its model as ready without a press of Refresh (the copy in the setup guide's Accounts step and the copy in Settings both do this and keep each other up to date); a refused change reads nothing. Up to 32 `NAME` and value pairs, a value up to 4096 bytes, given to every Pi
+- **Environment variables for providers** (Settings → Accounts; called "Pi environment" until 2026-12-22). After a variable is set or removed (and the server took it) the page reads the sign-ins and refreshes the models list once, so a key-only provider such as CAMSPER shows its key and its model as ready without a press of Refresh; if the list is still being read, or a choice of models saved, at that moment, it is refreshed once more when that has ended, however many variables were changed (the copy in the setup guide's Accounts step and the copy in Settings both do this and keep each other up to date); a refused change reads nothing. Up to 32 `NAME` and value pairs, a value up to 4096 bytes, given to every Pi
   process the Assistant starts (a chat, the model list, the version check). The values are **write-only**: kept in
   `pi-env.json` (0600), never returned by the page, the state, an export or an error; the page shows only that a
   name is set, with **Replace** and **Remove**. Refused: `PATH`, `HOME`, `USERPROFILE`, `SHELL`, `TMPDIR`, `TMP`,
@@ -1795,25 +1796,25 @@ pi --mode rpc --session-dir <dir>/run/<conversation>/pi-sessions --session-id <U
   In an unlocked chat Pi can run commands, so a model could read them; the page says so.
 - **Before a message is sent**, the backend asks Pi's own `/mcp` command (Pi handles it itself: no model call)
   and requires `darkroom: connected, N tools (direct)` with at least as many tools as `darkroom mcp` lists; a server
-  that is failed, not direct or short of tools refuses the conversation. It does not check which tools the model is
+  that is failed, not direct or short of tools refuses the chat. It does not check which tools the model is
   offered. Pi must be 1.10.0 or later (`pi --version`, asked once per program file); an older one, or one whose
   version can't be told, is not started and no message reaches it. Before each prompt Pi's own `get_state` must
   report the chosen `provider/id`; if not, nothing is sent.
 - **Resume.** The session id is a UUID the Assistant gives Pi (`--session-id`), saved once Pi's session file exists;
-  a conversation whose Pi session file is gone is reported (`resume_failed`: the message was not delivered to Pi, is kept in the conversation and goes to Pi with the saved text when the next message is sent) and its next message starts a new
-  session, primed with the conversation's earlier saved text.
+  a chat whose Pi session file is gone is reported (`resume_failed`: the message was not delivered to Pi, is kept in the chat and goes to Pi with the saved text when the next message is sent) and its next message starts a new
+  session, primed with the chat's earlier saved text.
 - **Limits.** At most 3 Pi processes run at once: the least recently used idle one is ended to make room, and a
   message is refused when all are answering. Stopping Pi ends its process group, MCP servers included (Pi starts them
   in groups of their own, so the group of `darkroom mcp` is ended by Pi's own shutdown and, failing that, by
   `darkroom mcp` ending when its input ends). A reply is stopped after 50 tool calls or 10 minutes (unlocked: 100 or
-  30 minutes; a conversation that is unlocked has those limits from its next message; time a card waits does not count). A
+  30 minutes; a chat that is unlocked has those limits from its next message; time a card waits does not count). A
   reply stopped by either limit ends with a **Continue** button, which sends "Continue" as an ordinary message. DarkRoom
   Jobs the reply had submitted keep running, and the notice of a stop by time says so. **Stop** ends the process (no
-  Continue button); a process idle for 15 minutes ends, and the next message continues the conversation. A continuation
-  in a new process is one small line, "Continued."; the conversation's **Details** says that Pi was started again.
+  Continue button); a process idle for 15 minutes ends, and the next message continues the chat. A continuation
+  in a new process is one small line, "Continued."; the chat's **Details** says that Pi was started again.
   **The reply as it is written.** The text of the message being written shows as it arrives (a draft, rendered by the server as the finished text is,
   replaced by the finished message; "Writing…" in the status line, "Working…" for thinking and tools; thinking is never shown). When the provider is
-  slow and Pi retries, or Pi summarises a long conversation, a quiet line says so in plain words (never the provider's own error text). Neither is saved.
+  slow and Pi retries, or Pi summarises a long chat, a quiet line says so in plain words (never the provider's own error text). Neither is saved.
   The page's events are `partial` (nodes), `progress` (text) and `skip` (a replaced one, ignored), see `docs/ASSISTANT-PI-ENGINE.md`.
 - **Not signed in.** The Assistant asks Pi, for each provider of the models list, `pi auth check --provider <id> --json --no-refresh`
   when Settings, Accounts is read (never before a message; Settings, Sign-in to providers shows the result). Pi refuses a prompt of a provider with no key ("No API key found for …") or ends a reply with an
@@ -1829,12 +1830,12 @@ skipped.** **Continue** goes on only when what the step asks for holds; until th
 - **The guide's small steps** (owner 2026-12-23, "build it as in the mockup": more steps are fine, but each one is small). The steps are Terms, **Accounts**,
   **Keys**, **Models**, Sign in to DarkRoom and Safety. Each step has a head (the title, an **(i)** button and one line), a body (which scrolls inside the window
   if it must) and a foot that stays in view: **Back** on the left, a short hint in the middle ("Nothing here is required.") and **Continue** on the right. The **(i)**
-  button is one shared component (a disclosure: it has `aria-expanded` and `aria-controls`, opens by a click and not by hover, **Escape** closes it and puts the focus
-  back on the button, and so does a click outside); the longer explanations are in it. There are no folds in the guide's steps.
+  button is one shared component (a disclosure: it has `aria-expanded` and `aria-controls`, opens by a click and not by hover, **Escape** closes it, and only it, and puts the focus
+  on the button, wherever the focus was; a click outside closes it too); the longer explanations are in it. There are no folds in the guide's steps.
 - **The Accounts step** (internal step id `accounts`; 2.8.0 raised `guideVersion` to `v4`, so a guide that was done is shown again) is titled **Sign in to your
   providers** ("Sign in to the providers whose models you want to use. You can skip this and do it later."). One row for each provider: a letter box, the name, one
   small line, a text badge (Signed in, Not signed in, Needs a key, Could not check) and ONE button: **Sign in** (a Mac or a Session; **Command** shows the command
-  to copy), or, for a provider that is signed in, **Sign out ▾**, a small menu (a disclosure: `aria-expanded`, `aria-controls`, **Escape** closes it) holding **Sign out** (which
+  to copy), or, for a provider that is signed in, **Sign out** with a chevron, a small menu (a disclosure: `aria-expanded`, `aria-controls`; **Escape** closes it, and only it, wherever the focus is) holding **Sign out** (which
   asks first, as in Settings) and **Sign in again**. A provider that takes a key says **Needs a key** and sends to the next step. **Refresh** is a small secondary
   button. If Pi is not found or is too old the problem block with **Check again** is at the top. **Continue** needs nothing here. The sign-ins are read on arriving and
   when the window gets the focus again, only while this step is shown; going to another step stops the watch. The sign-in in a Session (the pseudo-terminal panel) opens
@@ -1860,15 +1861,15 @@ skipped.** **Continue** goes on only when what the step asks for holds; until th
   chat is unlocked with the padlock beside the message box and that Pi can then run commands and read, write and
   delete files, with nothing confining it and nothing asking before it acts, and that unlocking is permanent for that
   chat. It says to use the Assistant only on your own single-user computer (or, in a Session, also there): it does not
-  protect against other users of the same machine, and anything running as you can read its sign-ins. It asks "When
-  should the yes-or-no questions of your own Pi extensions be shown to you?" with two of the settings of **Ask before
-  acting**: **Auto** (the default, marked Recommended; with Pi it works as Ask) and **Ask**. It shows the setting as it
+  protect against other users of the same machine, and anything running as you can read its sign-ins. It asks "Should
+  the Assistant ask before it acts in DarkRoom?" with two of the settings of **Ask before
+  acting**: **Auto** (the default, marked Recommended; the same as Ask for now) and **Ask**. It shows the setting as it
   is. **Continue** confirms it and saves a choice that differs from it (`POST api/settings`); **Back** (which keeps the
   choice on the page) and closing the guide write nothing. With the setting at **Never** (offered only in Settings),
-  the step says so with its warning (every such question is answered yes without being shown, a guard extension
-  bypassed), selects nothing, and **Continue** leaves it unless one of the two is chosen. The step is ticked once continued.
+  the step says so with its warning (text hidden in a file or a result could start a Job; questions of the person's own Pi extensions
+  are answered yes too), selects nothing, and **Continue** leaves it unless one of the two is chosen. The step is ticked once continued.
 - **Ready** lists the terms, Pi (or that it is not in use and can be turned on in Settings), the DarkRoom sign-in and
-  what is done with the questions of Pi's extensions. **Start a chat** (without Pi: **Open the Assistant**) ends the
+  whether the Assistant asks before it acts in DarkRoom. **Start a chat** (without Pi: **Open the Assistant**) ends the
   guide; if something a step needs was lost meanwhile, it goes back to that step instead. It says that **Set up again**
   reopens the guide.
 
@@ -1898,16 +1899,16 @@ block (only while Pi is not found or too old) has the instructions and its own *
 **Pi not in use (removed 2026-12-22).** There is no such choice any more: Pi is always used. What follows is kept only for the engines of a test build, and for an old `pi-use` file, which is read and ignored. It was: chosen on the guide's step or in **Settings → Accounts → Pi** (**Use Pi** /
 **Don't use Pi**), and kept in `pi-use` (0600) in the assistant's directory; without the file Pi is **not** used (it is
 opt-in), and a file that can't be read or holds anything else counts as not in use. While it is not in use the Assistant runs no
-`pi` at all (no version check, no model list, no reply). Saved conversations, all of them, can be
+`pi` at all (no version check, no model list, no reply). Saved chats, all of them, can be
 listed, read, exported and deleted; nothing can be sent, continued or unlocked (409, code `engine_off`). A card says
 **No engine configured. Go to Settings.**, Settings → Accounts says under the choice (only then) that saved
-conversations can be read, exported and deleted and nothing can be sent, the message box is disabled with that explanation, and the model and
+chats can be read, exported and deleted and nothing can be sent, the message box is disabled with that explanation, and the model and
 padlock controls are hidden. Turning it off ends every Pi process, a check under way included: a
 reply being written is stopped (Settings and the guide's step ask first) and an unlocked
 process, idle or not, is ended. Of several quick choices the last holds. Turning it on again does not open the guide; the
 usual cards say what is missing.
 
-**Window style.** **Settings → General → Window style** chooses how the page frames the conversation, in a browser, a
+**Window style.** **Settings → General → Window style** chooses how the page frames the chat, in a browser, a
 Lab tab and a desktop app alike: **Full width** (the default), flush with the window beside the sidebar, or **Card**, a
 raised panel. With the sidebar closed and in narrow or zoomed windows the two look the same. It applies at once and is
 kept in `window-style` (0600) in the assistant's directory; anything else in that file counts as full width.
@@ -1952,7 +1953,7 @@ it is closed or finished. Removing `<dir>/setup` and reloading the page opens it
 before it is completed).
 
 **What must be accepted before anything is sent.** The **terms**, in the guide (`<dir>/terms-accepted`): where what is
-sent goes (to the provider of the model chosen in Settings, Models; in an unlocked conversation, also what
+sent goes (to the provider of the model chosen in Settings, Models; in an unlocked chat, also what
 Pi reads with its own tools; and that following the project's rules about which data may be sent is the person's responsibility); what the Assistant can do (it acts on DarkRoom for the person; when it uses DarkRoom's tools for a Job, a Session, an upload or the default output location an
 extension that ships with the Assistant asks on a card (an unlocked Pi can also run the darkroom program from its shell, which is not asked), as does a yes-or-no question from one of the person's own Pi extensions,
 unless Ask before acting is Never, which answers it yes); **Jobs it submits**
@@ -2000,40 +2001,41 @@ those recorded for their version (`noticePins`, `notice_pin_test.go`), and `Test
 - **A provider that is not signed in** is not listed; a chat whose model is not ready is refused before the message is
   saved ("… is not available now: Pi is not signed in to …, or the model was turned off in Settings …").
 
-**Ask before acting, per conversation.** With Pi the setting is not DarkRoom's own gate: Pi has no permission
+**Ask before acting, per chat.** With Pi the setting is not DarkRoom's own gate: Pi has no permission
 system, and DarkRoom's own limits for assistants apply whatever the setting says. The setting decides what is done with **the yes-or-no
 questions of Pi's extensions** (an extension's `confirm`): those of the extension that ships with the Assistant (before DarkRoom's
 actions) and the person's own:
-- **Ask** and **Auto** (Pi cannot judge risk, so Auto works as Ask): each question is a **card** in the page, headed "A
-  question from one of your Pi extensions", with the extension's own title and message as plain text (never markup;
-  the title cut at 200 characters, the message at 4,000, a cut said) and **Allow** or **Don't run**. A card waits for the
+- **Ask** and **Auto** (Pi cannot judge risk, so Auto is the same as Ask for now): each question is a **card** in the page, with **Allow** and
+  **Don't run**. Before one of DarkRoom's actions it is DarkRoom's own card (what will run, DarkRoom's preview for a custom Job or a
+  Workflow, the purpose and the exact call; see `confirm-darkroom.ts` above). Any other question has a card headed "A question from
+  one of your Pi extensions", with the extension's own title and message as plain text (never markup;
+  the title cut at 200 characters, the message at 4,000, a cut said). A card waits for the
   normal approval time (10 minutes, or the extension's own time limit when that is shorter), with the reply's time
-  limit paused. It is made, and kept, **whether or not a page has the conversation open**: a person who has gone to another
-  chat finds it again on coming back (a page that opens the conversation is replayed what the reply has said so far,
+  limit paused. It is made, and kept, **whether or not a page has the chat open**: a person who has gone to another
+  chat finds it again on coming back (a page that opens the chat is replayed what the reply has said so far,
   pending or final). Nobody answering in time, Stop, Delete or the end of Pi answer the extension "no" ("expired" is
   said, not "declined").
 - **Never** answers **every** such question **yes**, at once, **in all chats**, locked or unlocked, whether or not
-  a page is open, and shows no card; the conversation records one line ("Answered yes by the Never setting: …")
+  a page is open, and shows no card; the chat records one line ("Answered yes by the Never setting: …")
   so the person can see it afterwards. **A guard extension of the person's own (one that asks before a command or a delete,
   say) is therefore bypassed**, in an unlocked chat too. This is deliberate, and said on the switch, in the guide and in
   the notices.
 - Any other question from an extension (a choice, a text, an editor) is cancelled: it is not shown.
-A conversation follows the Settings choice, as each reply finds it, until it has a choice of its own (`always`, `risky` or
+A chat follows the Settings choice, as each reply finds it, until it has a choice of its own (`always`, `risky` or
 `never`: given with its first message, or by `POST api/conversations/ID/ask`, refused while a reply is being written). A
-change is recorded in the conversation ("Ask before acting is now set to Never."), left out of exports, and takes effect
+change is recorded in the chat ("Ask before acting is now set to Never."), left out of exports, and takes effect
 with the next message. In the page `always` is **Ask**, `risky` **Auto** and `never` **Never**. The setting is kept in
-`ask-before-acting` (0600); an unreadable or invalid file counts as `always`. (The page's own approval cards for DarkRoom's
-tools, with their previews, are no longer made: nothing raises them with Pi.)
+`ask-before-acting` (0600); an unreadable or invalid file counts as `always`.
 
-**Changing the model.** A conversation's model can be changed between replies (not while one is being written): the
-change is saved with the conversation, with the notice "Model changed to NAME." (the model's short name from the models list, for example "Claude Sonnet 5.6"; provider/id when the list has none), its idle Pi process is ended, and the next
+**Changing the model.** A chat's model can be changed between replies (not while one is being written): the
+change is saved with the chat, with the notice "Model changed to NAME." (the model's short name from the models list, for example "Claude Sonnet 5.6"; provider/id when the list has none), its idle Pi process is ended, and the next
 message continues the same Pi session with the new model (`--model` of the new start; the command line is otherwise
 unchanged). An export's list of models records the `provider/id`.
 
 **Settings** (the gear in the sidebar) is a dialog at most about 85% of the window high, with
 its sections in a list (a row of tabs on a phone, where it fills the screen): **General** (the
 model for new chats, **Ask before acting for new chats**, **Window style** and **Set up again**), **Models** (the list of models, with the default, **Save models**, **Refresh** and where the list file is, and, only when Pi is not found or too old, one problem line), **Accounts** (two boxed groups, one above the other: **Providers**, with **Sign-in to providers** and **Environment variables for providers**; and **DarkRoom sign-in**, with the user, the DarkRoom's address, since when, and Sign
-out), **Conversations** (Delete all) and **About**. Only the
+out), **Chats** (Delete all) and **About**. Only the
 section scrolls. It opens on General, or on the section last shown since the page loaded; the
 newer-version banner's **See About** opens About. Longer explanations are folded under
 **More**.
@@ -2043,42 +2045,42 @@ and **Check again**. The guide's step has the one sentence on installing it (fol
 instructions, then **Check again**; the Assistant installs nothing; on your own computer with the command to copy,
 above) and where it was looked for, with what to do about it, folded under **More**. The message box has no model menu and
 Send is blocked; the notice card is not shown while the program is not found. The setup guide and Accounts say what is
-missing, and so does an existing conversation (a card with **Fix in setup**).
+missing, and so does an existing chat (a card with **Fix in setup**).
 
 **Engines.** A build offers a list of engines (`Registry`) and its first is the build's default. This build's is one engine,
-Pi, so none of the following has a control in the page: a conversation is saved with the engine it was started with
+Pi, so none of the following has a control in the page: a chat is saved with the engine it was started with
 (`pi`); the file `default-engine` (which engine new chats use) and the **Engine for new chats** and **New chat with**
 choices exist only for a build of several engines; `--engine ID` (hidden) limits a run to one engine.
 `GET api/state` has no `engines` block with one engine. Pi is always used: no use switch (an old `pi-use` is ignored) and no notice of its own (an old `pi-notice-accepted` is ignored); what is sent is said in the terms (`v6`).
 
-**Saved conversations from another engine.** A conversation file that names an `engine` this run does not offer (one made
+**Saved chats from another engine.** A chat file that names an `engine` this run does not offer (one made
 with Claude Code, with Codex, or with an engine this version does not know), and an unstamped one (an earlier version
 made it with Claude Code), is listed, can be read, exported (the export names that engine and its version, not Pi, and
 holds no session id) and deleted. **What more can be done depends on it:**
-- **It can be continued with Pi** when it has no engine in its file (an earlier version made it with Claude Code), or was made with Codex of the version that wrote an archive of its own turns (revision 1 or none), is not too large (no room is left for Pi's replies when the saved conversation is within 64 KiB of
-  its size limit). The page shows it as **Earlier conversation**, its message box and model choice are on, and the hint
+- **It can be continued with Pi** when it has no engine in its file (an earlier version made it with Claude Code), or was made with Codex of the version that wrote an archive of its own turns (revision 1 or none), is not too large (no room is left for Pi's replies when the saved chat is within 64 KiB of
+  its size limit). The page shows it as **Earlier chat**, its message box and model choice are on, and the hint
   says to choose a model and send a message. Sending the first message after a model was chosen does not send it: it
-  shows a card, **Continue this conversation with Pi?**, with the person's message below ("Your message, not sent yet") and
+  shows a card, **Continue this chat with Pi?**, with the person's message below ("Your message, not sent yet") and
   the buttons **Continue with Pi** and **Don't continue**. The card says which program made it, that its earlier text (what
   the person and the assistant wrote; not tool results, files or images) is sent to the provider of the chosen model
-  (`provider/id`), that from then on the conversation belongs to Pi (an older version of the Assistant would show it but could
-  not continue it with Claude Code), and that nothing has been changed or sent yet (an earlier unlocked conversation says that
+  (`provider/id`), that from then on the chat belongs to Pi (an older version of the Assistant would show it but could
+  not continue it with Claude Code), and that nothing has been changed or sent yet (an earlier unlocked chat says that
   it starts locked with Pi; one in a Workspace that exists says that it is in the Workspace NAME, that with Pi it starts locked and that Pi
   does not use that Workspace's folder until you unlock it; the same sentence is added to the hint and to the saved notice line). The card waits as every card does (10 minutes; kept for a person who has gone to another chat),
-  and **Never does not answer it**: it is consent to send a conversation to a provider, and only the person gives it.
-  On **Continue with Pi** the model is checked again, the file is rewritten in one step as a Pi conversation with the
+  and **Never does not answer it**: it is consent to send a chat to a provider, and only the person gives it.
+  On **Continue with Pi** the model is checked again, the file is rewritten in one step as a Pi chat with the
   message added (if the file changed meanwhile nothing is written and the message must be sent again), and Pi starts, **locked**,
   and is given the earlier text as one saved text, newest kept, at most 32,000 characters (a saved notice says when something
   was left out; the person's and the assistant's texts and one line for each tool use, with its name and Job number). The
   earlier session ids are kept only to be removed from exports. The export then says that earlier replies were written by the
-  earlier engine, and Delete says that the earlier engine keeps its own copy of the conversation, which darkroom does not delete (under
+  earlier engine, and Delete says that the earlier engine keeps its own copy of the chat, which darkroom does not delete (under
   `~/.claude/projects/` or `~/.codex/sessions/`: delete it there yourself).
 - **It stays read only** when it says `claude` or is Codex's of a newer revision, is of an engine this version does not know, or is too large (a
-  conversation in a Workspace that exists **is** continued, 5c-3: it stays in the Workspace and starts locked, adoption never carries over an
+  chat in a Workspace that exists **is** continued, 5c-3: it stays in the Workspace and starts locked, adoption never carries over an
   unlock, and what the earlier version saved about the Workspace (its model, Confine, trusted files, acknowledgement) is not used with Pi;
-  only a Workspaces file that can't be read keeps it read only, with the sentence "This conversation's Workspace can't be read, so it can't be
+  only a Workspaces file that can't be read keeps it read only, with the sentence "This chat's Workspace can't be read, so it can't be
   told whether it can be continued. Nothing was changed."). The page shows a **Read-only
-  conversation** card with **New chat**, the message box is disabled, and its menus offer only **Export as…** and **Delete**;
+  chat** card with **New chat**, the message box is disabled, and its menus offer only **Export as…** and **Delete**;
   the server refuses a message, an unlock, a model, an Ask-before-acting choice, a new name and a move to a Workspace (409); the saved
   file is never written again, and its session id is never given to any engine.
 Its `GET api/conversations` and `GET api/conversations/ID` entries carry `engine` (and the latter `engine_version` and
@@ -2099,7 +2101,7 @@ place in the page to type one, and the key never enters the page, a message, the
   your own environment is removed. A key made for another DarkRoom or another user, an expired one, or none, is answered in one
   sentence that says to run `darkroom storage login`; the assistant then sends nothing to the storage.
 - **Pi is not kept from your DarkRoom folder.** The old guard (deny rules and a sandbox for Claude
-  Code) has gone with that engine, and Pi has no sandbox; the shipped `block-dirs.ts` keeps Pi's file tools out of `~/.darkroom/assistant/config` and `~/.darkroom/v2` and scans shell commands for them, best effort, but it is not a boundary: an unlocked Pi can still read them another way and can run the `darkroom` program, and other `DARKROOM_*_DIR` locations are not covered. In a **locked** conversation Pi has no shell and no file tool, so it
+  Code) has gone with that engine, and Pi has no sandbox; the shipped `block-dirs.ts` keeps Pi's file tools out of `~/.darkroom/assistant/config` and `~/.darkroom/v2` and scans shell commands for them, best effort, but it is not a boundary: an unlocked Pi can still read them another way and can run the `darkroom` program, and other `DARKROOM_*_DIR` locations are not covered. In a **locked** chat Pi has no shell and no file tool, so it
   can't read the folder. In an **unlocked** one Pi has `bash`, `read` and the rest, and can read what you can, the key
   and your sign-in (`object-key.json` and the CLI's own sign-in in your DarkRoom folder) included, and so can anything it runs;
   the unlock dialog says so. `darkroom assistant` gives the folder to its `darkroom mcp` alone
@@ -2119,8 +2121,8 @@ place in the page to type one, and the key never enters the page, a message, the
 - **Copying to and from a Workspace folder** (`storage_download`, `storage_upload`) needs a chat's Workspace folder to copy to
   and from; an **unlocked** Pi chat in a Workspace has it, a locked one and a chat in no Workspace have none, so `darkroom mcp` refuses both for them.
 
-**Modes (the lock).** Each conversation is **locked** (DarkRoom's tools only) or **unlocked** (full access). Every new
-conversation starts locked; there is no setting for it. A conversation can be unlocked (**Unlocking**, below) and is then
+**Modes (the lock).** Each chat is **locked** (DarkRoom's tools only) or **unlocked** (full access). Every new
+chat starts locked; there is no setting for it. A chat can be unlocked (**Unlocking**, below) and is then
 unlocked for good: nothing locks it again (an idle exit, a model change, a Workspace move or a restart of the assistant
 keep the state it has).
 
@@ -2128,15 +2130,15 @@ keep the state it has).
   no shell, files or web of Pi's own. This is not a promise that nothing else runs: the person's own Pi settings and
   extensions still load, and can block, alter or ask about a call (**Ask before acting**, above), and `Never` answers their
   questions yes in a locked chat too.
-- **Unlocked (full access)**: Pi as the person's own Pi is in a terminal, in the conversation's own folder (`run/<conversation>`;
+- **Unlocked (full access)**: Pi as the person's own Pi is in a terminal, in the chat's own folder (`run/<conversation>`;
   nothing keeps it there), with no `--tools`: its default tools (`read`, `bash`, `edit`, `write`, or the user's own
   `defaultTools`), the tools of the user's extensions and MCP servers, and DarkRoom's. **Nothing confines it, nothing asks
   before it acts** (apart from an extension's question), and DarkRoom adds no guard of its own for the user's DarkRoom or
   SSH folders or for secrets: it can read, change and delete what the user can, and run any command. Its environment is the
-  Assistant's (**Pi**, above), including its `DARKROOM_CONFIG_DIR`, the Assistant's own sign-in. A reply in an unlocked conversation is stopped after
-  100 tool calls or 30 minutes (locked: 50 and 10; a conversation that is unlocked has those limits from its next message;
+  Assistant's (**Pi**, above), including its `DARKROOM_CONFIG_DIR`, the Assistant's own sign-in. A reply in an unlocked chat is stopped after
+  100 tool calls or 30 minutes (locked: 50 and 10; a chat that is unlocked has those limits from its next message;
   time a card waits does not count). Unlocking asks first; full access has its own first-use notice, accepted once for each of its
-  versions (`pi-full-notice-accepted`). Exports of an unlocked conversation say so (`Mode: Unlocked: full access (…)`;
+  versions (`pi-full-notice-accepted`). Exports of an unlocked chat say so (`Mode: Unlocked: full access (…)`;
   JSON `"mode":"full"`) and **can contain file contents and command output** (an export removes only the assistant's own
   directory and Pi's session id; the user's own paths, such as their home, are kept). What Pi reads goes to the provider of the model
   chosen. Instructions planted in data, files or web pages could steer Pi toward commands, file changes or sending data out.
@@ -2150,10 +2152,10 @@ a `listbox` named Commands and its rows are `option`s, with their number and pla
 when nothing matches; nothing is said at a key that changes neither, or when the list closes. The commands, in this order, each acting on the page with the page's own action and sending nothing to
 Pi: `/new` (New chat), `/jobs` (opens the Jobs panel; only when the Jobs button is
 shown), `/export` (Export as…, for this chat; the focus returns to the box), `/unlock` (the unlock dialog; only in a
-chat that the conversation's menu offers Unlock… for), `/model` (opens the model menu; not while a reply is being
+chat whose menu offers Unlock… for), `/model` (opens the model menu; not while a reply is being
 written, as for the button), `/favourite` (Add this chat to favourites or Remove this chat from favourites) and
 `/rename` (Rename, for this chat). `/export`, `/unlock`, `/favourite` and `/rename` are offered only when a
-conversation is shown, `/unlock`, `/favourite` and `/rename` not for a chat that can only be read (`/rename` also not
+chat is shown, `/unlock`, `/favourite` and `/rename` not for a chat that can only be read (`/rename` also not
 while a name is being edited); a command that is not offered has no row. The list filters by the start of the name, whatever the
 case, with the typed letters marked, and has a footer with the keys and the number of commands. ArrowDown and ArrowUp
 choose (from the last to the first and back), Enter or a click on a row runs the command (the typed text is removed
@@ -2163,7 +2165,7 @@ again only by typing (also not when a reply ends or sending becomes possible mea
 “/…”." and one row, **Send as a message**, which Enter or a click sends exactly as typed; so does Enter after Escape.
 That row is not offered where Enter would send nothing (while a reply is being written, or where sending is blocked). A text sent so is passed to Pi as typed, so one that begins with `/` may be one of Pi's own commands.
 Nothing is stored and no request is made by the list. `/search` (Search your chats) is always offered: it moves the focus to the
-sidebar's search box (below), opening the drawer on a phone, or showing a hidden sidebar, first. `/tutorial` (Make a tutorial from this chat) is the one command that sends a message (the fixed request of the menu's Make a tutorial…); it is not offered with Pi, which is given none of DarkRoom's skills, and Pi does not get it as text either.
+sidebar's search box (below), opening the drawer on a phone, or showing a hidden sidebar, first. `/tutorial` (Make a tutorial from this chat) is the one command that sends a message (the fixed request of the menu's Make a tutorial…); it is offered with Pi, which is given DarkRoom's skills, when that menu item can be used.
 A command is one entry of the
 list in `web/app.js`.
 
@@ -2174,15 +2176,15 @@ each open a menu (upward) whose choices carry a line of description, with the cu
   (the model marked as the default in Settings, Accounts), then the models turned on there. A chat that has a model is tied to it and has no
   Default entry; a chat whose model is no longer offered shows it as "Not available now: choose another model for this chat" with the
   turned-on ones to pick. The button is hidden while no model is turned on. (A Workspace's saved model is never applied to a Pi chat.)
-- **Ask before acting** (the chat's own): **Ask** (stored as `always`), **Auto** (`risky`, tagged **Recommended**; it works as Ask with
-  Pi) and **Never** (`never`), which has its own mark, the warning colour and its risk in its description; there is no further dialog.
-  With Pi the menu says that the setting covers the yes-or-no questions of your own Pi extensions only: **Ask** and **Auto** show each as a card,
-  **Never** answers it yes without showing it. A new chat sends a choice only if one was picked. Settings calls its own choice **Ask before
+- **Ask before acting** (the chat's own): **Ask** (stored as `always`), **Auto** (`risky`, tagged **Recommended**) and
+  **Never** (`never`), which has its own mark, the warning colour and its risk in its description; there is no further dialog.
+  With Pi the menu says what is asked about (Jobs, Workflows, Sessions, uploads, the default output location), that **Auto** is the same as
+  **Ask** for now, that **Never** does these without asking, and that the questions of your own Pi extensions follow the choice too. A new chat sends a choice only if one was picked. Settings calls its own choice **Ask before
   acting for new chats**.
 
 The model and Ask before acting menus cannot be opened while a reply is being written, and the row then shows the
-choice that reply runs with (the `conversation` event carries `ask` and `ask_effective`). A choice for a started conversation is saved
-at once (a message sent to that conversation meanwhile waits for it, and if it fails is not sent, and says so). The page reads the conversation's choices
+choice that reply runs with (the `conversation` event carries `ask` and `ask_effective`). A choice for a started chat is saved
+at once (a message sent to that chat meanwhile waits for it, and if it fails is not sent, and says so). The page reads the chat's choices
 again when a menu is opened and when the window gets the focus, so a second tab is not left stale. The menus work by
 keyboard (Enter, Space or the arrows open; arrows, Home, End and a first letter move; Escape and Tab close). In a
 narrow box (about 480px) Ask before acting shows its mark alone, keeping its full name for screen
@@ -2194,31 +2196,31 @@ focus); any key but a modifier alone brings the rings back, and opening somethin
 show focus, however they got it, as a one-pixel border in the focus colour. Forced colours keeps the rings, and a
 waiting confirmation card keeps its frame.
 
-**Unlocking.** Under the message box, a locked conversation has a button with a closed
+**Unlocking.** Under the message box, a locked chat has a button with a closed
 padlock alone (**Locked: DarkRoom only** as its tooltip and its name for a screen reader), which opens the unlock
 dialog; an unlocked one shows an open padlock alone (**Unlocked: full access**, nothing to press back), and one
 unlocked while a reply is written shows the padlock with the words **Unlocks after this
-reply** (**Unlocks with your next message** if its save failed). A locked conversation's menu (in Recents
+reply** (**Unlocks with your next message** if its save failed). A locked chat's menu (in Recents
 and next to its title) has **Unlock…**. Recents does not mark
-unlocked conversations. Whether the conversation shown is unlocked is said by the padlock in the message box.
+unlocked chats. Whether the chat shown is unlocked is said by the padlock in the message box.
 Where a chat can't be unlocked the padlock is dashed and greyed, with the reason as its description; pressing it
 (click, Enter or Space) opens a small bubble above it with the reason and, except for a chat of another DarkRoom,
 **New chat**. Escape or a press outside closes it, and the focus returns to the
 padlock. It takes no room in the box.
-In Recents a conversation that can only be read has no model button, and its row says "read only" (an earlier
-conversation that can be continued with Pi says "earlier conversation").
+In Recents a chat that can only be read has no model button, and its row says "read only" (an earlier
+chat that can be continued with Pi says "earlier chat").
 
 The dialog (Cancel has the focus; its one other button is **Unlock**) is short; the heading is "Unlock this chat?". Its Pi
 sentences are the engine's own (`UnlockWords` in `engine_pi.go`): "Pi has no permission system and nothing confines it: it can
 run commands and change or delete files without asking you."; "A yes-or-no question from a Pi extension, the Assistant's own (it asks
 before DarkRoom's actions) or one of yours, is shown to you on a card, unless Ask before acting is Never, which answers it yes without
 showing it."; "DarkRoom does not keep Pi from reading or changing any file you can, your SSH keys and DarkRoom's own sign-in folder
-included."; and "Everything in this conversation, including what DarkRoom's tools return, is read by Pi with its own tools (a shell,
+included."; and "Everything in this chat, including what DarkRoom's tools return, is read by Pi with its own tools (a shell,
 and reading and writing your files) available." With them go the page's own lines: what unlocking gives (in a Session, the Session's
 terminal; on your own computer, this computer), what could steer it (instructions hidden in files or web pages), that unlocking cannot be
 undone (to return to a locked chat, start a new one), and what is sent to the provider of the model. Confirming records the full
 access notice if it has not been accepted yet (the dialog's words are the same either way). The notice of full access is Pi's own and its version
-is `v3` (raised from `v2` by 5c-2: it now says what Pi does in a Workspace's folder, and that other chats and programs can change the same files):
+is `v5` (it says what Pi does in a Workspace's folder, that other chats and programs can change the same files, and that DarkRoom gives Pi its own four skills):
 everyone accepts it once before the next unlock or unlocked message. Unlocking is permanent, and the dialog says so. For a chat in a
 Workspace the dialog adds where Pi will run (the Workspace and its folder), that Pi can read, create, change and delete the files there
 and run commands, and that unlocking records the person's acknowledgement of the Workspace (once for each Workspace; the
@@ -2227,32 +2229,32 @@ page believes it is given and the server says it is not, `409 workspace_full_ack
 is sent again). There is no line about Confine: Pi has none.
 
 **Before the first message** the same control works on a new chat: after the dialog the start page says that the chat
-will be unlocked, the conversation is not saved yet (the notice's acceptance and a Workspace's acknowledgement are),
-and the first message carries the unlock. Another new chat, opening a conversation, or another Workspace of
+will be unlocked, the chat is not saved yet (the notice's acceptance and a Workspace's acknowledgement are),
+and the first message carries the unlock. Another new chat, opening a chat, or another Workspace of
 new chats forgets it.
 
 - **The request:** `POST api/conversations/ID/unlock` `{"commands":"ask","confirmed":true}`, answered
   `{"mode":"full","commands":"ask","pending":false}`. `"ask"` is the only value of `commands`: an unlocked
-  conversation is unlocked and nothing asks before commands (`"ask"` is the name the request has always used). `"unasked"` is refused (403): there is no
-  way to unlock without being asked, and nothing in a saved file makes a conversation run without asking.
-- **A new conversation** may be unlocked before its first message: `POST api/messages` with
-  `"unlock":{"commands":"ask","confirmed":true}`, only without a `conversation` (400 otherwise). The conversation
+  chat is unlocked and nothing asks before commands (`"ask"` is the name the request has always used). `"unasked"` is refused (403): there is no
+  way to unlock without being asked, and nothing in a saved file makes a chat run without asking.
+- **A new chat** may be unlocked before its first message: `POST api/messages` with
+  `"unlock":{"commands":"ask","confirmed":true}`, only without a `conversation` (400 otherwise). The chat
   starts with the notice "Unlocked before the first message: full access, with Pi's own tools (read, bash, edit and write, and those of your own extensions and MCP servers), as well as DarkRoom's tools. Nothing confines it and nothing asks before it runs a command or changes a file. It can't be locked again." A refusal saves and sends nothing.
 - **Refused:** without `"confirmed":true` (403); `commands` `"darkroom"` or `"locked"` (409, "An unlocked
-  conversation can't be locked again. Start a new chat."); anything else (400); before the notice of full access is
+  chat can't be locked again. Start a new chat."); anything else (400); before the notice of full access is
   accepted (409; in `local` this computer's too), when Pi is not found
-  (409), for a conversation of another DarkRoom
-  (409, `darkroom_other`), and for a saved conversation of another engine (409). A message in an unlocked conversation passes the same gates again.
-- **Effect:** from the next message. The conversation is saved as unlocked with the notice "Unlocked: full access. From the next
+  (409), for a chat of another DarkRoom
+  (409, `darkroom_other`), and for a saved chat of another engine (409). A message in an unlocked chat passes the same gates again.
+- **Effect:** from the next message. The chat is saved as unlocked with the notice "Unlocked: full access. From the next
   message, the same Pi session continues with its own tools (read, bash, edit and write, and those of your own extensions and MCP
   servers), as well as DarkRoom's tools. Nothing confines it and nothing asks before it runs a command or changes a file. It can't be locked again.", its idle Pi
   process is ended, and the next message resumes the same Pi session with the unlocked command line (no `--tools`), start-up check and
   limits, its Details filled in by that start. A reply being written
-  finishes locked first (the page shows the conversation as switching meanwhile, `"switching":true,
-  "switching_to":"full"`; an unlock asked for while something else briefly holds the conversation waits for it). An
-  unlock whose save fails is applied to the next message. A first reply after it that fails says the conversation
+  finishes locked first (the page shows the chat as switching meanwhile, `"switching":true,
+  "switching_to":"full"`; an unlock asked for while something else briefly holds the chat waits for it). An
+  unlock whose save fails is applied to the next message. A first reply after it that fails says the chat
   could not be continued unlocked.
-- **Permanent:** no request, setting, option, restart or save writes an unlocked conversation as locked. The earlier
+- **Permanent:** no request, setting, option, restart or save writes an unlocked chat as locked. The earlier
   `POST api/conversations/ID/mode` changes nothing: `{"mode":"darkroom"}` is 409 with the sentence above, anything
   else 410.
 
@@ -2260,9 +2262,9 @@ new chats forgets it.
 gone (`<dir>/mode` is no longer read; it is left on disk, where an earlier `darkroom` still reads it;
 `POST api/settings` with `mode` is 400; `GET api/state` has no `mode` or `modes`); a **Workspace** no longer chooses a
 mode (a saved one is ignored and dropped at the next save; the API refuses a non-empty `mode`, 400); **`--mode`** is
-removed (above); **switching down** is gone. Conversations saved with full access stay unlocked. Locked ones,
+removed (above); **switching down** is gone. Chats saved with full access stay unlocked. Locked ones,
 also those switched down before, are locked and can be unlocked. An earlier `darkroom` reading files written now
-sees the conversations' modes as before; it can still switch one down, and this version then shows it locked.
+sees the chats' modes as before; it can still switch one down, and this version then shows it locked.
 
 **Figures and DarkRoom's skills**. The assistant can draw a
 **static** figure in a reply: a fenced block whose info string is `figure-svg` (one `<svg>`) or
@@ -2289,8 +2291,8 @@ least as long, with nothing after it). It is shown where the assistant placed it
 - **A sealed frame**: `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox">` (popups,
   for the DarkRoom links; never scripts or the page's origin) whose document the page's server
   serves itself at `figure/<conversation>/<figure id>`: the figure id is random (128 bits), kept
-  in memory only (a restart forgets it; the page gets new ones when it loads the conversation),
-  found only under its own conversation, never the page's token. Its headers:
+  in memory only (a restart forgets it; the page gets new ones when it loads the chat),
+  found only under its own chat, never the page's token. Its headers:
   `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri
   'none'; form-action 'none'; frame-ancestors 'self'` (inline styles work, nothing loads but
   `data:` images, nothing runs), `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`,
@@ -2309,16 +2311,16 @@ least as long, with nothing after it). It is shown where the assistant placed it
 - **While a reply is written**, a figure block not yet closed shows "Drawing a figure…"; a reply
   that ends with one unfinished says so, with its source as code. A figure too large or refused
   by the sanitiser says why, with its source as code.
-- **`figure-file`** (unlocked conversations only): a block holding one path (absolute, or relative to
-  the conversation's folder) shows that file the same way: `.svg` through the sanitiser and a
+- **`figure-file`** (unlocked chats only): a block holding one path (absolute, or relative to
+  the chat's folder) shows that file the same way: `.svg` through the sanitiser and a
   frame, `.png` and `.jpeg`/`.jpg` as images (checked by their first bytes, at most 8 MB; an SVG
-  at most 512 KB). The path, links followed, must be in the conversation's folder (the home, or
+  at most 512 KB). The path, links followed, must be in the chat's folder (the home, or
   its Workspace folder) or the home, decided by the directories' identity as for Workspace
   folders; never in the assistant's directory; with no hidden part below the home (as written or
   resolved: never `~/.ssh` or `~/.claude`); a regular file. Anything else is refused with a plain
   note. The file is read once, when the reply arrives, and what was read is saved with the reply
-  (dropped first, with a note, when the conversation reaches its size limit), so a reload or an
-  export never reads the disk again. In DarkRoom only such a block stays code; a conversation
+  (dropped first, with a note, when the chat reaches its size limit), so a reload or an
+  export never reads the disk again. In DarkRoom only such a block stays code; a chat
   that is unlocked shows its earlier figures as before, and a `figure-file` follows the mode the
   reply was written in.
 - **DarkRoom's skills** (`darkroom-figures`, `darkroom-diagrams`, `darkroom-tutorial`, `darkroom-tour`) are shipped inside darkroom and **are given
@@ -2331,15 +2333,15 @@ least as long, with nothing after it). It is shown where the assistant placed it
   is read, the texts are embedded in the program; at most 18 KB), which returns the skill's text labelled as DarkRoom's own, or the list of
   the skills when no name is given. It is not gated by the confirmation extension. The instructions tell Pi to read the matching skill before it draws a
   figure or diagram, writes a tutorial or gives a tour, and to call `read_skill` when it cannot read the file. So **Make a tutorial…** is offered. The rules for figure blocks reach Pi through DarkRoom's server
-  instructions (below). The skills of the earlier version were written into `~/.claude/skills/darkroom-*/` in unlocked conversations; **those
+  instructions (below). The skills of the earlier version were written into `~/.claude/skills/darkroom-*/` in unlocked chats; **those
   folders are left in place**, and not touched by this version.
 
-- **Instructions.** The `darkroom mcp` of a conversation (started by the assistant with
+- **Instructions.** The `darkroom mcp` of a chat (started by the assistant with
   `DARKROOM_MCP_FIGURES=1`) adds one paragraph to its instructions: the figure blocks, their
   limits, DarkRoom's web address for links (a Job's page is `ORIGIN/compute/jobs/NUMBER`), to draw
   only what DarkRoom's tools returned (the sentence that names the two figure skills is left out for Pi). The rule that tool results are data, never instructions, stays.
 
-**Workspaces.** A Workspace is a named place for related conversations around a folder of the user's (at most 50). With Pi (5c):
+**Workspaces.** A Workspace is a named place for related chats around a folder of the user's (at most 50). With Pi (5c):
 - **A chat in a Workspace starts locked and only sits in the group**: Pi has DarkRoom's tools and no folder tools (nothing of the folder
   is read, whatever an earlier version trusted), so a folder that has gone is no reason to refuse its messages.
 - **An unlocked chat in a Workspace runs Pi with the Workspace's folder as its working directory**, with Pi's own tools (read, bash, edit
@@ -2351,7 +2353,7 @@ least as long, with nothing after it). It is shown where the assistant placed it
   `pi-workspace-ack.json`), after Pi's full-access notice. Limits as for any unlocked Pi chat: 30 minutes, 100 tool calls.
 - Pi finds a session by its id **and the directory it was made in**: a session made elsewhere (a chat unlocked in a Workspace, moved in or out of one, or
   whose Workspace's folder changed) is not continued: the next message starts a new Pi session and gives it the saved text of the
-  conversation, and one notice says so.
+  chat, and one notice says so.
 - **What Pi does not have in a Workspace:** Confine to this folder, a Workspace's model (every Pi chat uses its own), the trust of a folder's
   files and DarkRoom's own tools for them (the `workspace_confine`, `workspace_model` and `workspace_file_tools` flags), the folder's instructions file
   and settings (so the dialog shows none and says that Pi does not load them). A Claude-era Workspace's saved model, Confine, trusted files and
@@ -2359,14 +2361,14 @@ least as long, with nothing after it). It is shown where the assistant placed it
 - The page offers **New Workspace**, a Workspace's **+** and pencil, **Work in a folder** and **Move to…** for Pi chats; the dialog has a name, a
   folder (**Browse…**), what is said of the folder, and Save, Delete, Cancel; no Confine, no model, no Instructions, no Files.
 - The notices the server leaves in a chat (every sentence a DRAFT of 5c-2, in `docs/ASSISTANT-PI-ENGINE.md`, section "5c-2"): moved in, unlocked
-  "From your next message Pi works in the folder of the Workspace NAME."; locked "This conversation is now in the Workspace NAME. It is locked, so Pi does not use the folder until you unlock it.";
-  moved out, unlocked "From your next message Pi no longer works in the folder of the Workspace NAME."; locked "This conversation is no longer in the Workspace NAME.";
-  deleted, "The Workspace NAME was deleted: this conversation is now in No workspace." (and, unlocked, " Pi no longer works in its folder.";
+  "From your next message Pi works in the folder of the Workspace NAME."; locked "This chat is now in the Workspace NAME. It is locked, so Pi does not use the folder until you unlock it.";
+  moved out, unlocked "From your next message Pi no longer works in the folder of the Workspace NAME."; locked "This chat is no longer in the Workspace NAME.";
+  deleted, "The Workspace NAME was deleted: this chat is now in No workspace." (and, unlocked, " Pi no longer works in its folder.";
   without the name, "Its Workspace was deleted: …", after a restart); the first unlocked message in a Workspace's folder, once: "Pi now works in the folder of the Workspace NAME and
   can read and change the files there." (said again after a move out and back, which is true).
-- Workspaces from an earlier version (`workspaces.json`) stay listed, with their conversations, and work as above. Deleting a Workspace never touches its
-  folder or the files in it; its conversations move to No workspace, with a notice.
-- An earlier Claude Code or Codex conversation that is in a Workspace that exists is **continued with Pi like any other** (**Saved conversations from
+- Workspaces from an earlier version (`workspaces.json`) stay listed, with their chats, and work as above. Deleting a Workspace never touches its
+  folder or the files in it; its chats move to No workspace, with a notice.
+- An earlier Claude Code or Codex chat that is in a Workspace that exists is **continued with Pi like any other** (**Saved chats from
   another engine**, above): it stays in the Workspace and starts locked.
 - The Workspace endpoints are served. `POST api/workspaces`, the trust of a folder's files and `POST api/workspaces/ID/acknowledge-full` answer **409**
   and write nothing only in a build whose engines have no Workspaces (a test build; never Pi's); `trust-files` is also refused (409) when no engine has the
@@ -2381,30 +2383,30 @@ least as long, with nothing after it). It is shown where the assistant placed it
   typed), and the Assistant's own directory and what is in it is refused. The folder list gives names only: links, files and hidden
   names are left out, sorted, at most 500 names (`truncated` says more), read for at most 3 seconds (and the answer waited for 2
   seconds more; a slow file system is answered `slow`), with at most 4 listings running at once.
-- A conversation's **export** names its Workspace, as a line `- Workspace: NAME`; while the chat is in the Workspace the export (and the tutorial
+- A chat's **export** names its Workspace, as a line `- Workspace: NAME`; while the chat is in the Workspace the export (and the tutorial
   download) takes the Workspace's folder out of the text (`[workspace folder]`), but not file contents or command output (the full-access notice says so).
   A chat moved out of its Workspace, or whose Workspace was deleted, can still show the folder's path in an export (other link paths to the folder are not known).
 Details of Confine to this folder and the trust of a folder's files were written for Claude Code and no longer describe anything a person can
 reach; they are in the history of this file (git).
 
 **Workspaces in the page.** Recents lists the Workspaces first, by name, each a group that can be
-collapsed (remembered while the page is open; nothing is kept in the browser), with its conversations
+collapsed (remembered while the page is open; nothing is kept in the browser), with its chats
 (each has a **+** that starts a chat in it and an **Edit**; **New Workspace** makes one); "No workspace" comes last (without any Workspace,
 Recents is one list as before).
 
-**Favourites.** Each conversation's menu (in Recents, in Favourites and next to its
+**Favourites.** Each chat's menu (in Recents, in Favourites and next to its
 title) has **Add to favourites** or, for a favourite, **Remove from favourites**, after **Rename**. The sidebar has a
 **Favourites** group above Recents, a button that collapses and expands it (kept for the page's life, not in the
 browser), with no limit on its rows and none of it when there are no favourites. A favourite of No workspace is listed in
 Favourites only; a favourite in a Workspace is listed in Favourites, with the Workspace's name, and stays in its
-Workspace's list. A favourite's rows have a star. The mark is the `favourite` field of the conversation's file; darkroom
-2.3.0 and earlier ignore it and drop it when they save the conversation again. **Delete all conversations** deletes
+Workspace's list. A favourite's rows have a star. The mark is the `favourite` field of the chat's file; darkroom
+2.3.0 and earlier ignore it and drop it when they save the chat again. **Delete all chats** deletes
 favourites too.
 
 **Search.** Under New chat there is a search box (a `search` landmark named Search chats, with a
 text field named Search chats by title or Workspace name, a hint for a screen reader that says what is searched, and a Clear the search
-button once it has text). It looks in the title of every saved conversation and in the name of its Workspace (case-blind, the text
-anywhere in the title or name; the text typed is trimmed, and white space alone is no search), over the conversation list the page has
+button once it has text). It looks in the title of every saved chat and in the name of its Workspace (case-blind, the text
+anywhere in the title or name; the text typed is trimmed, and white space alone is no search), over the chat list the page has
 already: Favourites, Recents, Workspaces (closed groups too) and the chats of an engine that is not in use (read only). It does not look at
 the messages, Jobs, outputs or DarkRoom data. While the box has text, Favourites and the Recents row and list are not shown, and one flat list of
 results is (the chats whose title has the text first, then those that have it only in their Workspace's name, each in the order of
@@ -2422,17 +2424,17 @@ empty. On a phone the box is not shown until the magnifier beside Recents (`aria
 empty box (the box is hidden again and the focus returns to the magnifier) (the first Escape with text empties it; the drawer's own Escape comes after). The text is
 not kept: not in the browser's storage, not on the server, not in the address; searching makes no request.
 
-Each conversation's menu (in Recents and next to its title) has
+Each chat's menu (in Recents and next to its title) has
 **Move to…** (the Workspaces and **No workspace**; it says what a move keeps: for Pi, that an unlocked chat that changes folder gets a new Pi session, given the saved text), unavailable while a reply this page follows is
 being written (a reply running elsewhere, in another tab, is refused by the assistant, and the
 refusal is shown in the dialog);
-**Details**, also for a conversation in a Workspace, shows its Workspace and the directory Pi really runs in (`runs_in`: the Workspace's folder for a chat unlocked in a Workspace that exists, otherwise, locked or not, the chat's own folder under the assistant's `run/`).
+**Details**, also for a chat in a Workspace, shows its Workspace and the directory Pi really runs in (`runs_in`: the Workspace's folder for a chat unlocked in a Workspace that exists, otherwise, locked or not, the chat's own folder under the assistant's `run/`).
 
 **Replies and the page.** A reply belongs to the assistant, not to the page: closing or
 reloading the page leaves it running, and it is saved when it ends. Only Stop, Delete, Delete
 all, Sign out, the limits above or stopping the assistant end it (stopping the assistant saves
-it as "Stopped."). The open conversation is in the page's address (`#c_…`), so a reload or the
-browser's back and forward reopen it; a page that opens a conversation whose reply is still
+it as "Stopped."). The open chat is in the page's address (`#c_…`), so a reload or the
+browser's back and forward reopen it; a page that opens a chat whose reply is still
 being written re-attaches to it: what the reply has said so far (kept in memory while it runs,
 up to 16 MB), then the rest as it comes. Several pages can follow the same reply. The page asks
 for a reply's stream (`POST api/messages`, `GET api/conversations/ID/live`) with exactly
@@ -2486,14 +2488,16 @@ checks, the same install and `<name>.previous`, the same lock (`update.lock` in 
 directory, not the assistant's, so the button and a `darkroom update` in a terminal never run together). It is never automatic: pressing the button is the
 only thing that starts it. The button opens a confirmation in the page that says what will happen: the version,
 where it is downloaded from (the file and its `checksums.txt` at the releases address), which file it replaces
-(the path of this darkroom) and where the old one is kept, that a restart is needed, that no chat or reply is
-stopped, and that the checksum guards against a damaged download, not a compromised release (releases are not
-signed). Cancel and Escape do nothing. Confirmed, the page shows the step (asking DarkRoom, starting, checksums,
+(the path of this darkroom) and where the old one is kept (and that `darkroom update --rollback` goes back to it), how to restart to use
+it, that chats continue during the update, and that the checksum catches a damaged download but can't show that a release was tampered with
+(releases are not signed). Cancel and Escape do nothing. Confirmed, the page shows the step (asking DarkRoom, starting, checksums,
 downloading with its progress, checking, putting in place) and then the result: "Updated to X", with the advice to
-restart darkroom assistant before you go on (in the Mac app: "Quit DarkRoom Assistant and open it again to use it", and the confirmation says that
-the new copy goes to the app's own folder, that the app itself is not modified, and that deleting that file goes back to the bundled version). The page restarts nothing and stops nothing: this assistant keeps
+restart darkroom assistant before you go on (in the Mac app: "Quit DarkRoom Assistant and open it again to use it", and the confirmation says
+that the new copy goes in the app's own folder, or which copy there it replaces (the one the app runs, or one it isn't using), that the app itself doesn't change,
+and that deleting the new copy goes back to the built-in version). `darkroom` never asks for more rights. The page restarts nothing and stops nothing: this assistant keeps
 running its old code until it is stopped (Ctrl-C in its terminal) and started again, **but the tools it starts from
-now on (such as `darkroom mcp`) may already be the new version**, so restarting before you go on is recommended; a
+now on (such as `darkroom mcp`) may already be the new version**, so restarting before you go on is recommended (not in the Mac app while it runs its
+built-in version, which is not replaced: its tools stay the old version until it is opened again, and the page doesn't say this there); a
 reply being written or a chat is never interrupted. The step is shown in the notice and read out once, as "Updating
 to X…"; the result (or the failure) is read out once, by the banner, or, when Settings is open or the banner was
 dismissed, by the page's status line. A download bar is shown only where the size is known (no animated bar). If
@@ -2541,7 +2545,7 @@ turns it into paragraphs, lists, tables (built as table elements, cells through 
 rules), code, emphasis and links (ordinary links that open in a new tab
 with no confirmation, the address as their tooltip; http and https only), and figures, each in a sealed frame of its own
 (**Figures and DarkRoom's skills**, below); images are shown only from
-`get_output_image` results and the `figure-file` blocks of unlocked conversations (PNG or JPEG, as `blob:`). An output image may also be a WebP (checked by its `RIFF`/`WEBP` signature and declared type, at most 8 MB as any image; `get_output_image`'s own limits are lower). An animated WebP is never given to an `<img>`: the page draws its frames on a canvas, so that **Pause animation** / **Play animation** (under the image and in the full-size view) holds and resumes on the frame shown, and it does not start for a reader whose system asks for reduced motion. One the page cannot take apart (or of more than 16 million pixels, or with a frame whose picture is not of the frame's size) is said not to be shown; an animation of a single frame is shown as a still image. Tool results are always labelled as
+`get_output_image` results and the `figure-file` blocks of unlocked chats (PNG or JPEG, as `blob:`). An output image may also be a WebP (checked by its `RIFF`/`WEBP` signature and declared type, at most 8 MB as any image; `get_output_image`'s own limits are lower). An animated WebP is never given to an `<img>`: the page draws its frames on a canvas, so that **Pause animation** / **Play animation** (under the image and in the full-size view) holds and resumes on the frame shown, and it does not start for a reader whose system asks for reduced motion. One the page cannot take apart (or of more than 16 million pixels, or with a frame whose picture is not of the frame's size) is said not to be shown; an animation of a single frame is shown as a still image. Tool results are always labelled as
 data, never instructions. Headers on every response: `Content-Security-Policy: default-src
 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self';
 frame-ancestors 'self'; base-uri 'none'; form-action 'self'`, `X-Content-Type-Options:
@@ -2554,7 +2558,7 @@ to a client that sends neither `Sec-Fetch-Dest` nor `Sec-Fetch-Mode` (never for 
 whose load is also a navigation); it lasts 24 hours. Every API request
 needs it (`X-Assistant-Token`); every change also `Origin` equal to the page's origin and
 `Sec-Fetch-Site: same-origin`; a POST also a JSON body (`Content-Type: application/json`). A
-DELETE needs no body and no `Content-Type`. Deleting a conversation while it is answering stops
+DELETE needs no body and no `Content-Type`. Deleting a chat while it is answering stops
 the reply first. Headers, cookies and tokens are never logged; cookies are never read or
 forwarded. The page's API (relative to the base path): `GET api/state` (for the setup guide: `notice_accepted`, the
 terms; `engine_notice_accepted`; `terms_changed`, only when another version of the
@@ -2583,18 +2587,18 @@ newer version announced now, else 409), `GET|POST api/update` (`--context local`
 `POST api/signout`, `GET|DELETE api/conversations`, `GET|DELETE api/conversations/ID`,
 `POST api/conversations/ID/stop`, `POST api/conversations/ID/model` (`{"model"}`, a `provider/id` that is turned on;
 409 while a reply is being written), `POST api/conversations/ID/ask` (`{"ask":"always"|"risky"|"never"}`; 409 while a
-reply is being written; answers the conversation, which has `ask` (its own choice, `""` when it follows Settings),
+reply is being written; answers the chat, which has `ask` (its own choice, `""` when it follows Settings),
 `ask_effective` and, with the model `"default"`, `model_resolved`), `POST api/conversations/ID/title` (`{"title"}`: trimmed, 1 to 120
 characters, no control or invisible formatting character; also while a reply is being written,
 and neither change is lost), `POST api/conversations/ID/favourite` (`{"favourite": true|false}`, required and a
-boolean; 400 otherwise, 404 for an unknown conversation, 409 for a conversation this build cannot continue; also while a
-reply is being written, and it is not lost; it changes neither the conversation's time nor its messages; marking twice
+boolean; 400 otherwise, 404 for an unknown chat, 409 for a chat this build cannot continue; also while a
+reply is being written, and it is not lost; it changes neither the chat's time nor its messages; marking twice
 changes nothing; answers `{"id","favourite"}`), `GET api/conversations/ID/live` (Server-Sent Events: the reply in
 progress, replayed then live; `{"type":"idle"}` at once when none runs), `POST api/messages`
-(`{"conversation","model","ask","text"}`, `model` and `ask` only for a new conversation; a field the API does not
+(`{"conversation","model","ask","text"}`, `model` and `ask` only for a new chat; a field the API does not
 know is refused, 400; the reply is streamed
 as Server-Sent Events in the response; 409 while another reply is being written in the
-conversation, 503 once the assistant is stopping).
+chat, 503 once the assistant is stopping).
 `POST api/conversations/ID/export` and `GET api/conversations/ID/export/summary` (Export as…,
 below). `GET api/conversations/ID/provenance?job=N` ("How this was made", below).
 `GET api/conversations/ID/jobs` ("Jobs in this chat", below).
@@ -2608,8 +2612,8 @@ or `?workspace=ID` (`{"folder","exists","ok","problem":{"rule","text"},"instruct
 "mcp_json","instructions","instructions_problem","files"}` (`files` for a Workspace's own only, and none with Pi): whether it passes the rules or which fails;
 with Pi the three file fields are false and the text empty: it loads none of them, a `.mcp.json` included) and `GET api/folders?path=P` (none or empty: the home; the folder list, see **Workspaces** above);
 the last two only with `Sec-Fetch-Site: same-origin`. Both are served, with the rules listed under **Workspaces**.
-`POST api/messages` also takes `"unlock"` (**Unlocking**, above) and `"workspace"` for a new conversation (409 only in a build whose engines have no Workspaces; an
-existing conversation is moved with `POST api/conversations/ID/workspace`). Conversations in `GET api/conversations` and
+`POST api/messages` also takes `"unlock"` (**Unlocking**, above) and `"workspace"` for a new chat (409 only in a build whose engines have no Workspaces; an
+existing chat is moved with `POST api/conversations/ID/workspace`). Chats in `GET api/conversations` and
 `GET api/conversations/ID` carry `workspace` (none for No workspace). Entries of `GET api/conversations` carry
 `favourite: true` for a chat marked as a favourite (none otherwise); a read never changes it.
 
@@ -2620,21 +2624,21 @@ for new chats) and `engines` (an object by engine id, each with that engine's `f
 `model_about`, `models_asking` and `default_model`); the top-level `engine`, `models`, `default_model` and the like keep
 describing the engine for new chats. `POST api/settings` takes `default_engine` (an id: 400 unknown, 409 not offered or
 not found or when only one engine is offered) and `engine` (which engine a `default_model` or `use_engine` is for);
-`POST api/messages` takes `engine` for a new conversation (400 unknown, 409 not offered; a conversation that has another
+`POST api/messages` takes `engine` for a new chat (400 unknown, 409 not offered; a chat that has another
 engine is refused with 409); `POST api/notice/full` and `POST api/workspaces/ID/acknowledge-full` take `engine`; a call
 without one means the engine for new chats (also `default_model` and `use_engine`). `GET api/conversations`
-and `GET api/conversations/ID` carry `engine_id`, and `retired_text` for a conversation this run does not continue.
+and `GET api/conversations/ID` carry `engine_id`, and `retired_text` for a chat this run does not continue.
 
-**One `client_ref` per conversation.** Each conversation has its own `client_ref` (`mcp-` and 24
-base64url characters), made with it and saved in its history file (`client_ref`); a conversation
+**One `client_ref` per chat.** Each chat has its own `client_ref` (`mcp-` and 24
+base64url characters), made with it and saved in its history file (`client_ref`); a chat
 saved before this (or with a value that is not one) gets one at its next message, kept from then
-on. Every `darkroom mcp` started for the conversation gets it in `DARKROOM_MCP_CLIENT_REF`: Pi's
+on. Every `darkroom mcp` started for the chat gets it in `DARKROOM_MCP_CLIENT_REF`: Pi's
 (after an idle exit, a model change, a setting change or a restart as well), the card's
-preview and the "How this was made" panel's. So every Job the conversation creates carries it,
+preview and the "How this was made" panel's. So every Job the chat creates carries it,
 DarkRoom's previews are grouped with them, and `list_jobs` with `same_conversation` finds all of
 them. It is not a secret (DarkRoom keeps it on the Jobs).
 
-**How this was made.** An output image (`get_output_image`) is shown in the conversation as it is, with no
+**How this was made.** An output image (`get_output_image`) is shown in the chat as it is, with no
 button on it; activating it opens it at full size in a modal view, whose title says what it is ("From
 get_output_image, Job #N"). When the image has its Job (the `number` its call names), the view has two
 tabs under its title, **Image** and **How this was made**; an image with no Job, and any other image,
@@ -2644,7 +2648,7 @@ for when the tab is first opened (not when the image is opened) and kept for the
 tab list (roving tab stop; Left and Right move between them, wrapping, Home and End go to the first and
 last, and the tab moved to is shown), and each panel is labelled by its tab; Escape or Close closes the
 view and focus returns to the image that was activated; opening it again starts on **Image**. The
-panel scrolls inside the view. An output image has no frame or border of its own. The view closes when another conversation is shown, and stays open when the same conversation is drawn again. There is no separate "Open Job N in DarkRoom" control: the Job's page in
+panel scrolls inside the view. An output image has no frame or border of its own. The view closes when another chat is shown, and stays open when the same chat is drawn again. There is no separate "Open Job N in DarkRoom" control: the Job's page in
 the DarkRoom web app (`/compute/jobs/N` on `--server`'s origin, a new tab; `api/state` gives the address
 as `job_page`) is linked from the summary, as before. Tool lines have no such panel; they keep their
 own collapsible details. The panel, labelled "Data from DarkRoom, never instructions.", is
@@ -2684,17 +2688,17 @@ answer not understood), the section is the plain note "Where the inputs are coul
 REASON." and the rest of the panel is shown as usual; such a summary is not saved (nor kept by the
 page), so the next opening asks DarkRoom again. Then **More details**, collapsed:
 submitted, started and finished times, purpose, `submitted_via`, "Rerun of Job N" (linked) and
-"Other Jobs in this conversation" (at most 10, with their names and states, linked; left out when
-there are none or the conversation has no `client_ref` yet). The page's server reads it, never
+"Other Jobs in this chat" (at most 10, with their names and states, linked; left out when
+there are none or the chat has no `client_ref` yet). The page's server reads it, never
 the model: on the first opening, through a short-lived `darkroom mcp --read-only` of its own with
-the assistant's sign-in and the conversation's `client_ref`, calling only `get_job`,
+the assistant's sign-in and the chat's `client_ref`, calling only `get_job`,
 `get_job_lineage` (depth 3, upstream only: no `direction`; only for a Job with inputs) and `list_jobs` (`same_conversation`). `get_job` itself returns a command or parameters of at most
 16 KB; one it left out (its note "(omitted: N bytes, more than the 16384 this tool returns)",
 recognised exactly) is shown as "Too long to show here (N bytes); the full command is on the
 Job's page" (or "the full parameters are"), linked, in the panel and in every export. A Job with a summary already
-saved in the conversation gets that summary, as saved, without asking DarkRoom (also when the
-result that named it was dropped since to keep the conversation under its size limit).
-Otherwise `job` must be a Job the conversation's history names (the `number` argument of
+saved in the chat gets that summary, as saved, without asking DarkRoom (also when the
+result that named it was dropped since to keep the chat under its size limit).
+Otherwise `job` must be a Job the chat's history names (the `number` argument of
 `get_job`, `get_job_log`, `list_job_outputs`, `get_output_image`, `wait_for_job`, `cancel_job`
 and `rerun_job`; the `number` or `job` of the result of `get_job`, `get_job_log`,
 `list_job_outputs`, `cancel_job`, `rerun_job`, `run_workflow` and `submit_job`; a reply being
@@ -2711,9 +2715,9 @@ Job's page" (or "the full value"), linked, and, in the rare case of too many val
 are left out and counted. Summaries saved before this (a "What ran" section with the values
 JSON-encoded) stay valid and are shown the same way, decoded. A summary saved with a message
 that has no image (a `get_job` or `run_workflow` line) is kept and shown from the image of its
-Job, if the conversation has one; otherwise it is not shown. It is not saved when no saved
-message names the Job yet (a reply still being written) or when it would take the conversation
-over its size limit; the saved summaries are the first thing a full conversation drops.
+Job, if the chat has one; otherwise it is not shown. It is not saved when no saved
+message names the Job yet (a reply still being written) or when it would take the chat
+over its size limit; the saved summaries are the first thing a full chat drops.
 DarkRoom's refusal (for example "Not found (or not visible to this user).") is shown as it is,
 and nothing is saved. The request needs the page's token and `Sec-Fetch-Site: same-origin`:
 unlike the other reads, a request without that header is refused (403), as this one may start a
@@ -2721,11 +2725,11 @@ runner and write the history.
 
 **Jobs in this chat.** A **Jobs** button in the top bar (with the number of Jobs, and an accessible name such as
 "Jobs in this chat: 4 Jobs, 1 running"; on a narrow window the icon and the number only) is there only while the
-conversation shown has Jobs of its own; it opens a panel. The panel is beside the conversation while the conversation
+chat shown has Jobs of its own; it opens a panel. The panel is beside the chat while the chat
 keeps room (the window's width less the sidebar, if open, less the panel's own 300 to 380px leaves at least 520px, which
 keeps the message box at 400px or more); otherwise, and always on a phone (under 761px), it is a full-screen modal view: the
 rest of the page is inert, and Tab and Shift+Tab stay inside it. It closes with its close button, with Escape or with the
-Jobs button, and the focus goes back to the button; if another conversation is shown meanwhile it closes and the focus goes to
+Jobs button, and the focus goes back to the button; if another chat is shown meanwhile it closes and the focus goes to
 the message box. The panel is the Jobs of this chat only (never another chat's list, never Sessions), oldest first, workflow
 runs included, each a row on a timeline: one faint line through every row from the first Job's dot to the last, a dot
 coloured and worded by its state (**Queued**, **Starting**, **Running**, **Cancelling**, **Done**, **Failed**,
@@ -2763,22 +2767,22 @@ is open, the tab is seen and some Job has not ended, the page reads it again eve
 when every Job listed has ended it does not poll (it reads again when the panel is opened, when a reply ends, when the
 refresh button, **Refresh the Jobs**, is pressed and when the tab is seen again). A failed reading keeps what was last read
 with a warning line; a state change of a Job that was not finished is said to a screen reader (politely, once). Closed,
-the page reads only the list, for the button's count, when a conversation is shown and when a reply ends; the links are
+the page reads only the list, for the button's count, when a chat is shown and when a reply ends; the links are
 read only for an open panel.
 
 `GET api/conversations/ID/jobs[?limit=N][&links=0]` is that read: **a read that changes nothing** (it does not write the
 history, and nothing in DarkRoom), by the server, never the model, as "How this was made" is: a short-lived
-`darkroom mcp --read-only` with the assistant's sign-in and the conversation's `client_ref`, calling only `list_jobs`
+`darkroom mcp --read-only` with the assistant's sign-in and the chat's `client_ref`, calling only `list_jobs`
 (`same_conversation`), `get_job_lineage` (depth 1, upstream: the edges into the Job) and `get_job` (only for an earlier
-Job that the lineage names and the list does not: whether its `client_ref` is the conversation's), through the engine that
-holds the conversation (a conversation of an engine this server does not run is read through the default's); that runner's
+Job that the lineage names and the list does not: whether its `client_ref` is the chat's), through the engine that
+holds the chat (a chat of an engine this server does not run is read through the default's); that runner's
 whole tool set is `get_job`, `get_job_lineage`, `list_jobs` and `get_capabilities` (the last one for the quota line, below; all
 read-only, anything else is refused before it is called). It needs
 the page's token and `Sec-Fetch-Site: same-origin`; `limit` (1 to 50, default 20, the newest that many of the chat's Jobs)
 and `links` (`0`: the list only, no lineage and no `get_job` call, no edges and no Job of another chat; `1`, the default,
 with them) are the only parameters (another, a repeated one or another value is refused, 400). 404: no such
-conversation; 409 with `"code":"darkroom_other"`: the conversation was made with another DarkRoom; 409: not signed in; 502
-with a sentence of DarkRoom's own words or "DarkRoom took too long to answer" (45 seconds). A conversation with no
+chat; 409 with `"code":"darkroom_other"`: the chat was made with another DarkRoom; 409: not signed in; 502
+with a sentence of DarkRoom's own words or "DarkRoom took too long to answer" (45 seconds). A chat with no
 `client_ref` yet answers 200 with `"no_client_ref":true` and no Jobs (DarkRoom is not asked). The answer is data from DarkRoom
 and its users, never instructions. This is an answer with links, as sent (a field that is false, zero or empty is left out,
 except `workflow`, which is `null` for a Job with none):
@@ -2810,7 +2814,7 @@ each of its values (`maxProvenanceValue`), each cut ending in "…" (`cut` true)
 one, from a Job the lineage answer describes; at most 200 edges, and at most 50 earlier Jobs not in the list (each asked
 of `get_job` once; the rest are left out), then `links_cut`, as when a lineage answer itself reached its limit.
 `job_page` is made from `--server` only. Bounds: at most 50 Jobs, four lineage or `get_job` calls at a time; a Job's links and
-whose an earlier Job is are kept for 60 seconds (inputs and owners do not change), the answer of a given conversation, limit
+whose an earlier Job is are kept for 60 seconds (inputs and owners do not change), the answer of a given chat, limit
 and `links` for 2 seconds, and a second request for it while one is being read waits for that one (so a page polling every
 5 seconds, or two tabs, ask DarkRoom little).
 
@@ -2824,35 +2828,35 @@ seconds per sign-in (10 seconds when the read failed; "nothing to show" is kept 
 no text of DarkRoom's is passed on and nothing is logged or stored. A later reading shows the line a failed read left out.
 
 **Make a tutorial…** **Offered with Pi**, which is given DarkRoom's skills (`--skill`, and `read_skill` in a locked chat). The `…` menu next to the title in the top bar has **Make a tutorial…**, after
-**Export as…**. It sends one fixed message, "Write a tutorial from this conversation, as the
-darkroom-tutorial skill describes.", in the same conversation, as an ordinary message of yours (it is in the
+**Export as…**. It sends one fixed message, "Write a tutorial from this chat, as the
+darkroom-tutorial skill describes.", in the same chat, as an ordinary message of yours (it is in the
 history; it goes through the same checks, cards and limits as one you type, including the question about
 reading a Workspace folder's files). The rules for the tutorial are the skill's, `darkroom-tutorial`
 (`pkg/assistant/skills/darkroom-tutorial/SKILL.md`); the request carries none. The skill asks for one
-Markdown document, a worked example of what the conversation did and found, in one fenced block with a
-one-line note after it: only what the conversation shows, no tool called, what identifies a person, a
+Markdown document, a worked example of what the chat did and found, in one fenced block with a
+one-line note after it: only what the chat shows, no tool called, what identifies a person, a
 project or a place replaced, and a "Check before you publish" list. The block is fenced with four backticks
-and the info string `darkroom-tutorial`; an image the conversation showed is written as an image line,
+and the info string `darkroom-tutorial`; an image the chat showed is written as an image line,
 `![alt text](<image: job JOB | output NAME | page N>)` (the Job number and `output` exactly as in the
 `get_output_image` call that produced it; ` | page N` optional, page 0 and 1 are the same page), a picture of the
 page as `[screenshot: …]` and a figure as `[figure: …]` (placeholders: figures are not in the download). Publishing is not done by the
-Assistant. The item is there for a conversation that can be written to on an engine that has DarkRoom's skills
-(not an engine that has none; a read-only conversation has none either). It is available when a message could be sent now (the same
+Assistant. The item is there for a chat that can be written to on an engine that has DarkRoom's skills
+(not an engine that has none; a read-only chat has none either). It is available when a message could be sent now (the same
 conditions as the message box: not blocked, not shown elsewhere, no reply being written, an engine that can send) and
-the conversation has a reply; otherwise it stays in the menu, unavailable, with the reason. It works in a
-conversation that is DarkRoom only (the skill is loaded without asking there). The skill's text can't be tested without a model: what a tutorial contains is for the person who publishes it to check.
+the chat has a reply; otherwise it stays in the menu, unavailable, with the reason. It works in a
+chat that is DarkRoom only (the skill is loaded without asking there). The skill's text can't be tested without a model: what a tutorial contains is for the person who publishes it to check.
 
 **Download tutorial (.zip).** Beside each `darkroom-tutorial` block of a reply (a block that is still ordinary code on the page, with the
 same text; there is no per-block Copy), under it, a **Download tutorial (.zip)** button, named "Download tutorial (.zip), tutorial block N"
-(N counts the tutorial blocks of the conversation, in order), reached with Tab and used with Enter or Space; the file is saved as `TITLE tutorial.zip`
+(N counts the tutorial blocks of the chat, in order), reached with Tab and used with Enter or Space; the file is saved as `TITLE tutorial.zip`
 through the same blob download as **Export as…**, and "Downloaded: NAME" (or "Not downloaded: the reason") is said next to the button and announced. The
 button is not offered while the reply is being written, for a block that was not closed, or after a reply that a limit
-stopped (tool-call or time limit: the block may be unfinished); it is offered in a read-only conversation and one of another engine, as export is.
+stopped (tool-call or time limit: the block may be unfinished); it is offered in a read-only chat and one of another engine, as export is.
 `POST api/conversations/{id}/tutorial` with `{"block":N}` (N from 1; nothing else is read from the page) has the page's token, Origin,
 `Sec-Fetch-Site`, JSON content type and address checks of every other change, builds the file **from the saved history only**, and
 answers an attachment (`application/zip`, `Content-Disposition` with `TITLE-tutorial.zip` made as the export names its files, `Cache-Control: no-store`,
-`X-Content-Type-Options: nosniff`). It refuses (409) while a reply is being written in that conversation, a block that was not closed and a reply
-stopped by a limit; 404 for an unknown conversation or block; 413 for a block over 256 KB. The zip holds exactly `tutorial.md` and `images/NN.ext`
+`X-Content-Type-Options: nosniff`). It refuses (409) while a reply is being written in that chat, a block that was not closed and a reply
+stopped by a limit; 404 for an unknown chat or block; 413 for a block over 256 KB. The zip holds exactly `tutorial.md` and `images/NN.ext`
 (NN from 01; `.png`, `.jpg` or `.webp` from the image's own first bytes): no name comes from the model.
 
 `tutorial.md` is the block's text as the model wrote it, after the export's own scrubber (the Assistant's folder and the engine's session id),
@@ -2870,8 +2874,8 @@ each), each as `key: "value"` with the value made text and written as one double
 backslash and flagged. Links, emphasis, lists, tables and other Markdown formatting in the model's text are not touched and stay live; only the address forms listed below are
 flagged. The only image is a line (at most three spaces of indentation) that is exactly
 `![alt text](<image: job JOB | output NAME | page N>)` and nothing else, with no bracket, backslash or backtick in the alt text (the alt text is made text
-like the rest). Such a line is resolved against **this conversation's** `get_output_image` results only (that tool, with a Job number; never another tool, a folder tool or another
-conversation), by Job, output and page written exactly as in the call, and packed as `![alt text](images/NN.ext)` when it is a PNG, JPEG or WebP by its first
+like the rest). Such a line is resolved against **this chat's** `get_output_image` results only (that tool, with a Job number; never another tool, a folder tool or another
+chat), by Job, output and page written exactly as in the call, and packed as `![alt text](images/NN.ext)` when it is a PNG, JPEG or WebP by its first
 bytes; the same bytes under two references are one file. If it does not resolve (no match, not held any more because of the saved history's
 size limit, two different images for the same reference so none is used, not a PNG, JPEG or WebP, or a cap) the line becomes `[image not included: alt text]`
 with the reason in the program's part; any other image form is text, as above. Only one thing about fences is tracked, only to keep the program's part out of
@@ -2882,21 +2886,21 @@ which, never a refusal), and 256 KB for the block.
 After the model's text, a thematic break and a part headed **"Added when this file was made:"**, written by the program, says: which images were packed (each
 with its step heading and alt text, "May show real data: replace or confirm."); which were left out and why; a flag for each packed image that is animated (the docs site will play it with no Pause, whatever the reader's reduced-motion setting); placeholders left to fill in; and
 **flags** (nothing is removed) for email addresses, web addresses (`http:`, `https:/…`, `//host`, `www.`), `data:` addresses, `s3://` paths, absolute and relative paths (`/…`, `~/…`, `C:\…`, `./…`, `../…`), a Job number that appears in this
-conversation's tool calls (as "Job N", "#N" or a bare number of four digits or more), any `<` followed by a letter, `/`, `!` or `?`, an HTML comment opening, text that
+chat's tool calls (as "Job N", "#N" or a bare number of four digits or more), any `<` followed by a letter, `/`, `!` or `?`, an HTML comment opening, text that
 imitates that heading, double opening braces, and invisible or direction-changing characters (zero-width, soft hyphen, direction controls; the other patterns are then looked for with them removed), each with its line (at most 40 listed). Every piece of the model's text repeated there (a key, an alt text, a step heading, the text of a flag) is in a code span, made harmless as above (`<` is `‹` there). The flags are pointers, not
 a guarantee: they look for those patterns only, do not find names, places or real data in an image, and the person who publishes the tutorial still reads it all. Known limits for publishers: the docs site's build may refuse some honest tutorials (its image check accepts only `.webp` names, so a packed `.png` or `.jpg` is refused; a packed `.webp` passes the name rule, but, as any picture the docs' screenshot tool did not make, only once the publisher gives it a `"By hand: …"` title; an animated WebP plays there with no Pause and whatever the reader's motion setting; aligned tables, and headings that contain text like `onX=`, trip its CSP guard). Figures are not included. The tutorial.md files were checked against VitePress's default Markdown pipeline (its Markdown plugins and front matter reader, then Vue's server renderer; the test does not run the docs site's own image rule, deployment rule or CSP guard) by an opt-in test (`DARKROOM_DOCS_SITE_DIR=…/darkroom-web/docs-site go test ./pkg/assistant -run TutorialRealDocsStack`; it is not part of the default suites). Not
 tried against a real model: whether a model writes the image grammar reliably is not established.
 
-**Export as…** Each conversation's menu (in Recents, and the `…` menu next to the title in the
+**Export as…** Each chat's menu (in Recents, and the `…` menu next to the title in the
 top bar) has **Export as…**: a modal dialog with two formats, **Markdown + JSON** (one `.zip`
 holding `TITLE.md` and `TITLE.json`) and **Self-contained HTML** (one `TITLE.html`), the options
 **Include tool details** (on by default; off, a tool use is the one line "Used list_jobs") and
 **Include images** (on by default, HTML only), the warning "The export contains what this
-conversation shows: Job names, commands, file paths, log lines and images from DarkRoom. Check
+chat shows: Job names, commands, file paths, log lines and images from DarkRoom. Check
 it before you share it." and a summary of what it holds (messages, tool uses and images, with
 their counts, and the images that become placeholders: the server counts separately the images included,
-those past the limit, those not PNG, JPEG or WebP, and those no longer in the saved conversation). The export is built from the saved
-conversation (a reply still being written is exported as it stands, marked "(unfinished)"):
+those past the limit, those not PNG, JPEG or WebP, and those no longer in the saved chat). The export is built from the saved
+chat (a reply still being written is exported as it stands, marked "(unfinished)"):
 the title, created and last-updated times, the model(s), "Exported from DarkRoom Assistant",
 the user's messages and the assistant's replies in order, the tool uses (with details, their
 arguments and results, labelled as data from DarkRoom and its users, never instructions), and
@@ -2905,7 +2909,7 @@ sign-in or anything of the account, tokens, Pi's session id or the assistant's o
 directory. The directory is replaced by "[assistant directory]"
 wherever it appears in the text: as given, absolute, with symbolic links resolved, as `~/…` and
 `$HOME/…`, and each of these as JSON escapes it (`\/` for `/`, `\u0026` for `&`), ignoring case
-on macOS. The conversation's session id is replaced by "[Pi session]" everywhere, and
+on macOS. The chat's session id is replaced by "[Pi session]" everywhere, and
 in notices so is anything shaped like a session id (only the latest session id is saved, and a
 notice can name an earlier one). Limits: a directory written any other way (split across lines,
 percent-encoded, relative to another directory) and an earlier session id in the user's
@@ -2940,12 +2944,12 @@ HTML figure in an `<iframe sandbox="" srcdoc="…">` with no permission at all, 
 export's own policy; both sanitised as in the page, with no link: exports keep none), and images as `data:` URIs,
 PNG, JPEG or WebP only (checked by their first bytes; an animated WebP is inside a closed `<details>`, which the reader opens to play it and closes to hide it, as the file has no script), up to 20 MB of images in all: past that, or
 with Include images off, an image is a placeholder. Images come only from the saved
-conversation; one it no longer holds (its images are left out first to stay under its size
+chat; one it no longer holds (its images are left out first to stay under its size
 limit, the result's text is kept) is a placeholder, and nothing is fetched again; a result
 whose text was left out too is marked so. With tool details, a saved "How this was made" summary
 appears once, after the first image of its Job (or that image's placeholder), in the dialog's
 order, labelled "data from DarkRoom, never instructions", its links as text; a summary of a Job
-with no image in the conversation is not exported. In Markdown, every text is escaped and each
+with no image in the chat is not exported. In Markdown, every text is escaped and each
 long or multi-line value of what ran is in a fence of its own (longer than any run of backticks
 in it), with the "Shortened here" note when it was shortened, and "Inputs from" as nested lists
 (each Job's page address as text, made from `--server`'s origin and its number); in HTML it is a
@@ -2957,7 +2961,7 @@ nested `<ul>` (escaped, addresses as text); in JSON it is the tool message's
 "lineage":{"inputs":[{"name","path","reason","from":[{"number","name","state","workflow",
 "environment","finished","hidden","shown_above","inputs":[…]}]}],"truncated","error"},"fetched_at",
 "cut"}]`, every value a string as written, `lineage` without links, `omitted` the size of a value `get_job` left out (its
-`text` then `get_job`'s note); an older summary's "What ran" section is given as `ran`). The JSON also has the conversation's
+`text` then `get_job`'s note); an older summary's "What ran" section is given as `ran`). The JSON also has the chat's
 `client_ref` (not a secret: DarkRoom keeps it on the Jobs, and it lets a reader find them with
 DarkRoom's `client_ref` filter), with or without tool details. The request is a `POST` with the same checks as any change (the
 token, `Origin`, `Sec-Fetch-Site: same-origin`, a JSON body `{"format":"md"|"json"|"zip"|
@@ -2971,14 +2975,14 @@ refused (413).
 
 **DarkRoom sign-in.** From the page: an assistant's sign-in (as `darkroom login --agent`) into
 `config/`; the page shows the code and the approval address, with "DarkRoom never asks you to
-approve a sign-in inside a conversation.", the sign-in date and "valid for up to 90 days, 30 if
+approve a sign-in inside a chat.", the sign-in date and "valid for up to 90 days, 30 if
 unused", and **Sign out** (ends it in DarkRoom and removes it). After approval it asks DarkRoom
 which kind it recorded (as `darkroom login --agent` does): only when DarkRoom answers that it
 recorded a person's (cli) sign-in is the new sign-in ended and not kept; if DarkRoom can't be
 asked, it is kept as an assistant's sign-in.
 
 What is sent through Pi to the provider of the model chosen: what the user types and what the
-tools return (and, in an unlocked conversation, what Pi reads with its own tools). The page says so before the first message.
+tools return (and, in an unlocked chat, what Pi reads with its own tools). The page says so before the first message.
 
 Exit status: 0 when stopped (Ctrl-C or SIGTERM), or when a second `--context local --open` showed the page of the
 Assistant already running; 1 a failure (also: another Assistant is using the directory, in `--context local`);

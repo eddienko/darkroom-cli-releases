@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.8.2
+
+The DarkRoom Assistant's page is quieter and says more plainly what it asks about before acting, and the "…" menus, the chat list and the cards no longer lose clicks or the keyboard's place.
+
+- **The Assistant's page is quieter.** Repeated and filler lines are gone from the start page, the setup guide and Settings; the names that
+  can't be set as variables are under **More about these variables**; the key field, the folds and the Sessions table look like the rest of the
+  page. What the Assistant does, asks and sends has not changed.
+- **Ask before acting says plainly what it asks about.** The setup guide, Settings and the menu under the message box name the actions (Jobs,
+  Workflows, Sessions, uploads and the default output location) and say that **Auto** is the same as **Ask** for now. Settings
+  and the menu also say that copying a file from DarkRoom into a Workspace folder doesn't ask. What asks, and when, has not changed.
+- **The "…" menu beside a chat's title is no longer cut off.** With a short title it opened behind the sidebar, and a press on
+  **Rename** could start a new chat.
+- **That menu opens again after a read-only chat's.** After it was opened once on a chat made with Claude Code or Codex, it did not open in any
+  chat until the page was reloaded.
+- **The Assistant now says "chat"**, not "conversation". The terms, the full-access notice and the question about trusting a folder's files
+  keep their earlier wording, so you don't have to accept anything again.
+- **The update window and Settings, Models say less.** The update window has short paragraphs: what is replaced, how to use the new version, and
+  what the checksum can't show. In Settings, Models, the line about your own list file, with its button, is now under the list. How an update and
+  the list work has not changed.
+- **Setting two variables or keys one after the other now lists the models with both.** When the second was set while the models were still being
+  listed, Settings, Models could say that they had not been listed yet until you pressed **Refresh**.
+- **Escape closes the (i) help first.** In Safari, after a click on an **(i)** button in the setup guide, or in any browser after a click on the
+  help's own words, Escape left the help open and could close the whole guide. The guide's **Sign out** menu had the same fault.
+- **The view stays still while you type in a long note.** On the "Save a note" card it could jump up once.
+- **The "…" menu of a chat in the sidebar stays open while you use it.** When a reply arrived the list was drawn again, which closed the
+  menu and lost the keyboard's place in it. Renaming or unlocking a chat no longer takes the keyboard out of another chat's open menu.
+- **Closing Delete, Export as… or Move to… brings you back to the "…" button you opened it with**, also when the chat list was drawn again
+  meanwhile: the keyboard's place was lost then. A long chat list also keeps its place when it is drawn again.
+- **Two lost clicks in the chat list.** In Safari a click on a chat's "…" button could do nothing just after the list scrolled, as the scrollbar
+  lay over the button. In any browser a click was lost when the list was drawn again just then, as when you were still editing a chat's name.
+- **One click is enough on the cards that wait for your answer.** In Safari the page could scroll as you pressed **Save**, **Allow** or
+  **Don't run**, and the click was lost. In any browser the same could happen with **Exact call (JSON)** or **Copy** when it was partly
+  behind those buttons.
+- **In the enlarged view of an image, you can go back with the keyboard after clicking "How this was made".** In Safari, Option+Shift+Tab stayed
+  on that tab until you had moved somewhere else.
+- You do not accept anything again, and the setup guide does not open again.
+
 ## v2.8.1
 
 The DarkRoom Assistant shows DarkRoom's own card again before it runs something, and the "Save a note" card has more room for the note.
